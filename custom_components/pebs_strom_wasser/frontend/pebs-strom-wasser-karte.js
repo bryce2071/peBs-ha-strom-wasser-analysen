@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.21.2";
+const VERSION = "1.22.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -2752,7 +2752,7 @@ class PebsStromWasserKarte extends HTMLElement {
     }
     // Nur die Haus-Karte hat Tabs (und den Druck der Übersicht); Erbe & Vorsorge und Paperless-Ordnung zeigen nur ihren Bereich
     const haus = this._haus;
-    const tabs = haus ? TABS.map(([k, t, i]) => `<button class="tab ${k === this._tab ? "an" : ""}" data-tab="${k}"><ha-icon icon="${i}"></ha-icon><span>${t}</span></button>`).join("") : "";
+    const tabs = haus ? TABS.map(([k, t, i]) => `<button class="tab ${k === this._tab ? "an" : ""}" data-tab="${k}"><ha-icon icon="${i}"></ha-icon><span>${t}</span>${this._offeneHinweise(k).length ? `<span class="g-zahl" title="${this._offeneHinweise(k).length} offen">${this._offeneHinweise(k).length}</span>` : ""}</button>`).join("") : "";
     const zustand = status?.state || "–";
     const meldungen = status?.attributes?.meldungen || [];
     this.shadowRoot.innerHTML = `
@@ -2769,7 +2769,7 @@ class PebsStromWasserKarte extends HTMLElement {
         ${d && d.kennzahlen ? this._hilfeAllgemein() : ""}
         ${haus ? `<nav class="tabs">${tabs}</nav>` : ""}
         <div class="meldung" hidden></div>
-        <div class="inhalt">${d && d.kennzahlen ? this._hilfeTab(this._tab) : ""}${inhalt}</div>
+        <div class="inhalt">${d && d.kennzahlen ? this._hilfeTab(this._tab) + this._summeOben() : ""}${inhalt}</div>
         <div class="tooltip" hidden></div>
         <div class="fuss">${{ vorsorge: "Sachliche Übersicht mit Quellen – keine Rechts- oder Steuerberatung", ordnung: "Gezählt und gelesen – in Paperless geändert wird nur auf deinen Knopfdruck: Zusammenführen, Löschen, Zuordnen, Aufträge an Claude" }[this._karte] || "Sachliche Übersicht mit Quellen – keine Rechts-, Steuer- oder Energieberatung"} · peBs Strom &amp; Wasser v${VERSION}</div>
       </ha-card>`;
@@ -2864,6 +2864,7 @@ class PebsStromWasserKarte extends HTMLElement {
     const titel = "So funktioniert's";
     const texte = {
       uebersicht: [
+        "<b>Zahlen führen dich hin (neu in 1.22):</b> Die orange Zahl am Tab „Strom &amp; Wasser“ verteilt sich hier auf die Reiter. Oben steht die Aufteilung („… offen = Strom + Wasser + …“), antippen öffnet den Reiter. Dort zeigt jeder farbige Bereich seine eigene Zahl und darunter genau diese Hinweise. „Das Wichtigste jetzt“ zeigt die wichtigsten sechs davon – sie zählen nicht doppelt.",
         "Kacheln für Strompreis, Stromkosten und Abschlag, Wasser, Grundsteuer, laufende Hauskosten, Sparpotenzial, Autarkie und die nächste Frist – antippen führt in den passenden Bereich.",
         "„Was kostet das Haus im Monat?“, „Das Wichtigste jetzt“, die nächsten 12 Monate und die Energie- und Wasserkosten je Jahr.",
         "<b>Neu in 1.11:</b> Die Kachel Vorsorge ist weg; „Das Wichtigste jetzt“ und die Zahl der offenen Hinweise zeigen nur noch Hinweise rund ums Haus. Wo Erbe &amp; Vorsorge und die Paperless-Ordnung jetzt stehen, steht oben unter „Wichtig zu wissen“.",
@@ -2871,6 +2872,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "Unter jedem Hinweis in „Das Wichtigste jetzt“: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>.",
       ],
       strom: [
+        "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Erledigt oder ignoriert zählt nicht mehr mit.",
         "Verträge mit Lieferant, Tarif, Arbeits- und Grundpreis, Bonus, Preisgarantie, Kündigungsfrist und letztem Kündigungstag; Lieferanten im Zeitverlauf und Preisstufen aus den Rechnungen.",
         "Verbrauch und Kosten je Kalenderjahr: Rechnungen werden nach Verbrauch aufgeteilt, Lücken mit dem Preis des jeweiligen Tages geschätzt. Dazu Prognose, <b>Abschlag-Check</b> und die erwartete Schlussrechnung des alten Lieferanten.",
         "„Fest oder dynamisch?“ rechnet deinen Stundenverbrauch mit Börsenpreisen nach; „Angebot prüfen“ vergleicht ein Angebot mit dem jetzigen Tarif.",
@@ -2878,11 +2880,13 @@ class PebsStromWasserKarte extends HTMLElement {
         "<b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> unter dem aktuellen Vertrag, der Prognose (mit Abschlag-Check), jeder Schlussrechnung, „Fest oder dynamisch?“ und jedem Hinweis – z. B. „Lohnt sich ein Wechsel?“ an Claude.",
       ],
       energie: [
+        "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Erledigt oder ignoriert zählt nicht mehr mit.",
         "Woher der Strom kommt (Netz oder PV), Autarkie, Eigenverbrauch und was er spart, Einspeisung mit Vergütung und Ende der EEG-Förderung.",
         "Wärmepumpe je Monat mit Arbeitszahl, Heizkosten Gas gegen Wärmepumpe je Heizperiode und der Strom der Wallbox.",
         "Unter jedem Hinweis: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>.",
       ],
       wasser: [
+        "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Erledigt oder ignoriert zählt nicht mehr mit.",
         "Abrechnungen, Verbrauch je Person und Tag, Preis je m³ und wofür die Rechnung bezahlt wird: Trinkwasser, Schmutzwasser, Grundgebühr, Niederschlagswasser.",
         "Abschlag-Check, Kosten laut Konto und ein Rechner, ob sich ein Gartenwasserzähler lohnt.",
         "Fehlende Abrechnungen nachtragen und den Wasserzähler ablesen geht unten von Hand.",
@@ -2913,11 +2917,13 @@ class PebsStromWasserKarte extends HTMLElement {
         "Unten lässt sich ein Stand eintragen, auch mit älterem Datum. Bei einem Zählerwechsel den Endstand des alten mit seiner Nummer und den Anfangsstand des neuen eintragen.",
       ],
       abgaben: [
+        "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Erledigt oder ignoriert zählt nicht mehr mit.",
         "Grundsteuer je Objekt mit Raten und Fälligkeiten – die echten Abbuchungen laut Konto gehen vor der Vorschau-Mail. Ein Objekt lässt sich eintragen, umbenennen oder einer Abbuchung zuordnen.",
         "Erklärung und Rechner für das baden-württembergische Modell, dazu Abfall, Rundfunkbeitrag und Abbuchungen rund ums Haus.",
         "<b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> unter jeder Grundsteuer (je Objekt) und jedem Hinweis.",
       ],
       vorsorge: [
+        "<b>Zahlen (neu in 1.22):</b> Oben steht, wie sich die offenen Hinweise auf Wichtig, Prüfen, Tipp und Info aufteilen – antippen springt zum farbigen Bereich. Die Zahlen sind grau, weil sie links bei „Finanzen“ nicht mitzählen.",
         "Checkliste: Testament, Vorsorgevollmacht, Patientenverfügung, Sorgerechts- und Betreuungsverfügung, digitaler Nachlass und mehr – erkannt nur an Titeln; abhaken und Notizen gehen von Hand.",
         "Wer ohne Testament erbt, die wichtigsten Begriffe, ein <b>Erbschaftsteuer-Rechner</b> mit Freibeträgen, Versorgungsfreibetrag und Familienheim sowie Schritte und Fristen im Erbfall.",
         "Unter jedem aufgeklappten Vorsorge-Punkt und jedem Begriff: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> (Tag #Vorsorge).",
@@ -2989,6 +2995,7 @@ class PebsStromWasserKarte extends HTMLElement {
       return this._render();
     }
     if (a === "zu-tab") { this._tab = el.dataset.ziel; return this._render(); }
+    if (a === "zu-gruppe") return PebsPosition.zeigen(this.shadowRoot.querySelector(`[data-gruppe="${el.dataset.ziel}"]`));
     // „Notiz speichern“ zeigt am Knopf, ob es geklappt hat
     const mitRueckmeldung = (dienst, daten) => (/speichern/i.test(el.textContent || "")
       ? this._sp.speichern(el, async () => {
@@ -3214,11 +3221,38 @@ class PebsStromWasserKarte extends HTMLElement {
     return PebsWeitergeben.knoepfe(this, { id, titel, dom: bereich, quelle: HERKUNFT, tags: ["Haus"] });
   }
 
+  // Zahlen vom Menü bis zum Hinweis (ab 1.22.0): offene Hinweise eines Reiters bzw. Bereichs; ihre Summe über
+  // HAUS_BEREICHE ist sensor.pebs_strom_wasser_offene_hinweise
+  _offeneHinweise(bereich) {
+    return (this._d?.hinweise || []).filter((h) => h.offen && h.bereich === bereich);
+  }
+
+  // Orange zählt links im Menü mit, grau (Erbe & Vorsorge, Paperless-Ordnung) nicht
+  _zahl(n) { return `<span class="g-zahl${this._haus ? "" : " grau"}" title="${n} offen">${n}</span>`; }
+
+  _hinweisGruppen(bereich) {
+    const offen = this._offeneHinweise(bereich);
+    return Object.keys(SCHWERE_TEXT).map((k) => [k, { niedrig: "Tipps", info: "Infos" }[k] || SCHWERE_TEXT[k], offen.filter((h) => (SCHWERE_TEXT[h.schwere] ? h.schwere : "info") === k)]).filter(([, , l]) => l.length);
+  }
+
+  // Zeile „8 offen = Strom 5 + Wasser 3“ (Überblick, führt in die Reiter) bzw. „5 offen = Wichtig 2 + Prüfen 3“ (im Reiter)
+  _summe(teile, aktion) {
+    if (!teile.length) return "";
+    return `<div class="g-summe"><span class="g-gesamt">${this._zahl(teile.reduce((n, t) => n + t.n, 0))} offen =</span>${teile.map((t, i) => `${i ? '<span class="g-plus">+</span>' : ""}<button class="g-chip" style="--f:${t.farbe}" data-aktion="${aktion}" data-ziel="${t.ziel}" title="Zu „${esc(t.name)}“"><ha-icon icon="${t.icon}"></ha-icon><span>${esc(t.name)}</span>${this._zahl(t.n)}</button>`).join("")}</div>`;
+  }
+
+  _summeOben() {
+    if (this._tab === "uebersicht") return this._summe(TABS.map(([k, t, i]) => ({ name: t, icon: i, ziel: k, farbe: "var(--akzent)", n: this._offeneHinweise(k).length })).filter((t) => t.n), "zu-tab");
+    if (this._tab === "ordnung") return "";
+    return this._summe(this._hinweisGruppen(this._tab).map(([k, t, l]) => ({ name: t, icon: SCHWERE_ICON[k], ziel: k, farbe: STATUS_FARBE[k], n: l.length })), "zu-gruppe");
+  }
+
   _hinweise(bereich) {
     const hs = (this._d.hinweise || []).filter((h) => h.bereich === bereich);
     if (!hs.length) return "";
-    const offen = hs.filter((h) => h.offen); const zu = hs.filter((h) => !h.offen);
-    return `<h3>Hinweise</h3>${offen.map((h) => this._hinweis(h)).join("")}${zu.length ? `<details><summary>${zu.length} erledigt oder ignoriert</summary>${zu.map((h) => this._hinweis(h)).join("")}</details>` : ""}`;
+    const zu = hs.filter((h) => !h.offen);
+    const gruppen = this._hinweisGruppen(bereich).map(([k, t, liste]) => `<section class="gruppe" style="--f:${STATUS_FARBE[k]}" data-gruppe="${k}"><h3><ha-icon icon="${SCHWERE_ICON[k]}"></ha-icon><span>${t}</span>${this._zahl(liste.length)}</h3>${liste.map((h) => this._hinweis(h)).join("")}</section>`).join("");
+    return `${gruppen || "<h3>Hinweise</h3>"}${zu.length ? `<details><summary>${zu.length} erledigt oder ignoriert</summary>${zu.map((h) => this._hinweis(h)).join("")}</details>` : ""}`;
   }
 
   // ------------------------------------------------------------------ Diagramme (SVG)
@@ -3436,7 +3470,8 @@ class PebsStromWasserKarte extends HTMLElement {
     ].join("");
     const haus = (d.abgaben?.hauskosten?.posten || []).map((p) => ({ name: p.name, wert: p.monat, farbe: this._f({ Strom: "strom", "Wasser & Abwasser": "wasser", Grundsteuer: "steuer", Einspeisevergütung: "einspeisung", Abfall: "gas", Rundfunkbeitrag: "wp", "Haus-Versicherungen": "wallbox" }[p.name] || "steuer"), tip: `<b>${esc(p.name)}</b><br>${eur(p.monat)} im Monat<br>${eur0(p.jahr)} im Jahr<br><small>${esc(p.quelle)}</small>` }));
     // Nur Hinweise rund ums Haus – Erbe & Vorsorge und Paperless-Ordnung haben eigene Karten (ab 1.11.0)
-    const top = (d.hinweise || []).filter((h) => h.offen && HAUS_BEREICHE.includes(h.bereich)).slice(0, 6);
+    const alleOffen = (d.hinweise || []).filter((h) => h.offen && HAUS_BEREICHE.includes(h.bereich));
+    const top = alleOffen.slice(0, 6);
     // Kosten je Jahr: Strom, Gas, Wasser (Einspeisung im Tooltip)
     const jahre = new Set();
     const strom = {}; const gas = {}; const wasser = {}; const ein = {};
@@ -3452,7 +3487,7 @@ class PebsStromWasserKarte extends HTMLElement {
     ], tipZusatz: (i) => (ein[js[i]] ? `<br><i style="background:${this._f("einspeisung")}"></i>Einspeisevergütung: −${eur(ein[js[i]])}` : "") }) + this._legende([["Strom", this._f("strom")], ["Gas", this._f("gas")], ["Wasser & Abwasser", this._f("wasser")]]) + `<div class="klein">Jahre ohne Rechnung fehlen; das laufende Jahr (*) ist teilweise geschätzt.</div>` : "";
     return `<section class="kacheln">${kacheln}</section>
       ${haus.length ? `<h3>Was kostet das Haus im Monat?</h3>${this._balkenH(haus, { kurz: (v) => eur0(v) })}<div class="klein">Summe ${eur0(d.abgaben.hauskosten.summe_monat)} im Monat${d.abgaben.hauskosten.je_m2_monat ? ` · ${eur(d.abgaben.hauskosten.je_m2_monat)} je m² Wohnfläche` : ""}. Ohne Kredit, Instandhaltung und Internet.</div>` : ""}
-      <h3>Das Wichtigste jetzt</h3>${top.length ? top.map((h) => this._hinweis(h)).join("") : `<div class="leer klein">Keine offenen Hinweise.</div>`}
+      ${top.length ? `<section class="gruppe" style="--f:var(--akzent)"><h3><ha-icon icon="mdi:star-outline"></ha-icon><span>Das Wichtigste jetzt</span>${this._zahl(alleOffen.length)}</h3>${top.map((h) => this._hinweis(h)).join("")}${alleOffen.length > top.length ? `<div class="klein">${alleOffen.length - top.length} weitere stehen in den Reitern mit Zahl – ganz oben antippen.</div>` : ""}</section>` : `<h3>Das Wichtigste jetzt</h3><div class="leer klein">Keine offenen Hinweise.</div>`}
       <h3>Die nächsten 12 Monate</h3>${this._zeitleiste(d.fristen || [])}
       ${kosten ? `<h3>Energie- und Wasserkosten je Jahr</h3>${kosten}` : ""}`;
   }
@@ -4809,6 +4844,14 @@ class PebsStromWasserKarte extends HTMLElement {
       .schwere ha-icon { --mdc-icon-size: 14px; } ha-icon.bereich { --mdc-icon-size: 16px; color: var(--ink2); }
       .chip { font-size: 11px; border-radius: 10px; padding: 0 6px; border: 1px solid var(--rand); color: var(--ink2); white-space: nowrap; }
       .befund { border: 1px solid var(--rand); border-radius: 12px; padding: 8px 10px; margin: 6px 0; }
+      .gruppe { background: color-mix(in srgb, var(--f) ${dunkel ? 16 : 11}%, var(--flaeche)); border: 1px solid color-mix(in srgb, var(--f) 40%, transparent); border-left: 6px solid var(--f); border-radius: 12px; padding: 10px 12px; margin: 22px 0; }
+      .gruppe > h3 { display: flex; align-items: center; gap: 8px; font-size: 17px; margin: 0 0 8px; } .gruppe > h3 ha-icon { --mdc-icon-size: 22px; color: var(--f); flex: none; }
+      .gruppe > .befund { background: var(--flaeche); margin: 8px 0 0; } .gruppe > .klein { margin-top: 8px; }
+      .g-zahl { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; font-size: 12px; font-weight: 600; line-height: 1; flex: none; background: var(--accent-color, #ff9800); color: var(--text-accent-color, #fff); }
+      .g-zahl.grau { background: color-mix(in srgb, var(--ink2) 20%, transparent); color: var(--ink); }
+      .g-summe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 10px 0; font-size: 14px; } .g-gesamt { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; } .g-plus { color: var(--ink2); }
+      .g-chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); background: color-mix(in srgb, var(--f) ${dunkel ? 16 : 11}%, var(--flaeche)); border: 1px solid color-mix(in srgb, var(--f) 40%, transparent); border-radius: 18px; padding: 5px 10px; }
+      .g-chip ha-icon { --mdc-icon-size: 18px; color: var(--f); }
       .pl-leiste { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 2px 0 6px; }
       .pl-aktion { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0 2px; }
       .pl-aktion .knopf[disabled] { opacity: .55; cursor: default; }

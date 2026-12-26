@@ -86,6 +86,15 @@
   (`_plHandAuffrischen`), während des Tippens in diesen Feldern wartet `_render` bis zum Verlassen (`_plHandTippt`).
   Ändern sich Dienst, Felder oder Antwort im Assistenten (`aufraeumen._zuordnen`), hier mitziehen.
 
+## Zahlen vom Menü bis zum Eintrag (ab 1.22.0, Regel für alle peBs-Karten)
+
+- Wunsch des Nutzers: Jede Zahl im Menü führt über Tab → Reiter der Karte → farbigen Bereich bis zum einzelnen Eintrag;
+  auf jeder Ebene ergibt die Summe die Zahl darüber. Keine Zahl neben der Kartenüberschrift, wenn es Reiter gibt.
+- Hier: `.tab .g-zahl` (Summe = `sensor.pebs_strom_wasser_offene_hinweise`; „peBs Menü-Zahlen“ in
+  `www/peBs-menue-zahlen/` liest genau diesen Selektor), `_summeOben` (Aufteilung), `section.gruppe` je Schwere in
+  `_hinweise`. Der Reiter „Überblick“ bekommt keine Zahl (sonst doppelt). Orange = zählt im Menü, `.grau` = nicht.
+  Die Klasse nicht `.zahl` nennen – das färbt „peBs Menü-Zahlen“ grau.
+
 ## Position halten (gemeinsamer Baustein)
 
 - `PebsPosition` steht vor den übrigen gemeinsamen Bausteinen und ist in allen peBs-Karten gleich (zuletzt aus peBs
