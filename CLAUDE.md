@@ -138,6 +138,48 @@
   (`_plHandAuffrischen`), während des Tippens in diesen Feldern wartet `_render` bis zum Verlassen (`_plHandTippt`).
   Ändern sich Dienst, Felder oder Antwort im Assistenten (`aufraeumen._zuordnen`), hier mitziehen.
 
+## Grundlagen aus der Entstehung (1.0.0–1.0.3, 5./6.12.2026)
+
+Entschieden beim ersten Lauf mit echten Daten – nicht zurückdrehen, ohne den Anlass zu kennen.
+
+- Quellen: Paperless (Volltextsuche `PAPERLESS_SUCHE`, Inhalte nur der Treffer), Synology Drive per WebDAV (PDF-Text mit
+  pypdf `extraction_mode="layout"`, sonst einfacher Text), IMAP nur lesend (`BODY.PEEK`; Gmail-Suchen mit `X-GM-RAW`
+  nur mit ASCII-Begriffen – Umlaute brechen die Suche ab; PDF-Anhänge sind eigene Belege `mail:<uid>:<kennung>`),
+  Energie-Dashboard plus Langzeitstatistik (Monate 36, Stunden 370 Tage), Börsenpreise von Energy-Charts (DE-LU).
+  Gespeichert werden die ausgelesenen Fakten, nicht die Texte.
+- Einrichtung (`config_flow.py`): Haushalt → Quellen → Energie, Optionen als Menü mit denselben Teilen. Einen
+  `NumberSelector` nie mit `unit_of_measurement=None` bauen: Der Selektor lehnt das mit `vol.Invalid` ab, die
+  Einrichtung startet dann gar nicht (HTTP 400, kein Logeintrag) – behoben in 1.0.1, Einheit nur setzen, wenn es eine gibt.
+- Die erste Auswertung läuft als Hintergrundaufgabe (`entry.async_create_background_task`, ab 1.0.2); wartet
+  `async_setup_entry` auf die Langzeitstatistik, läuft der Einrichtungsdialog in eine Zeitüberschreitung.
+- Langzeitstatistik prüfen (`statistik.py`, in `gesamt.berechnen` vor allem anderen, ab 1.0.2): Zählersensoren melden
+  manchmal kurz 0 und danach wieder den vollen Stand – die Statistik verbucht das als riesigen Verbrauch. Monatswerte
+  über `GRENZE_MONAT` (Einfamilienhaus) fallen weg, ebenso genau 0 bei Netzbezug, PV und Wärmepumpe
+  (`NULL_IST_LUECKE` = keine Daten), Stundenwerte über `GRENZE_STUNDE` (45 kWh). Kein Vergleich mit dem Median:
+  Wärmepumpe und PV schwanken übers Jahr um ein Vielfaches, ein Median-Filter hat echte Wintermonate verworfen. Die
+  Karte nennt die ausgelassenen Monate (`energie.verworfen`).
+- Energiebilanz (`energie.py`): Monate mit mehr Einspeisung als Erzeugung oder negativem Verbrauch sind `unstimmig` –
+  dann keine Autarkie und kein Eigenverbrauch, PV-Summen nur aus stimmigen Monaten. Kennzahlen für 12 Monate
+  (`letzte12`) erst ab 10 verwertbaren bzw. stimmigen Monaten, sonst `None` (die Kachel fällt weg). Arbeitszahl nur aus
+  Monaten mit Strom und Wärme (1,5–7); die Wärmepumpen-Kachel rechnet Strom, Wärme und Kosten aus genau diesen Monaten
+  (`waermepumpe.monate`). Heizperiode Gas gegen Wärmepumpe nur, wenn jeder Monat Strom und Wärme hat.
+- Korrigierte Rechnungen (`strom._mehr_felder`, ab 1.0.2): Zwei Fassungen derselben Rechnung (gleicher Zeitraum) mit
+  anderer Menge oder anderem Betrag – es gilt allein die neuere (Rechnungsdatum), Felder `korrigiert`/`ersetzt`. Zwei
+  Stände am selben Tag (`strom._vorrang`): Handeintrag vor dem neuesten Dokument, der verdrängte Stand steht als
+  `ersetzt` in der Karte. Anlass: erste Rechnung mit geschätztem Endstand, später nach Kundenablesung korrigiert.
+- Kosten je Kalenderjahr (`strom._kosten_jahr`): Rechnungen über den Jahreswechsel nach Verbrauch (Arbeitspreis) und nach
+  Tagen (Grundpreis) aufteilen – ein Winterquartal kostet mehr als ein Sommerquartal; Tage ohne Rechnung mit dem
+  Tagesverbrauch und dem Preis des Vertrags, der an dem Tag galt (`kosten_art`: rechnung, rechnung_und_schaetzung,
+  geschaetzt). Preisstufen (`strom.preisverlauf`): Vertragspreise, an Preisänderungen laut Rechnung geteilt.
+- Börsenpreise (`koordinator`, ab 1.0.3): neueste Tage zuerst (sie überschneiden sich mit den Stundenwerten), 2 s Pause
+  zwischen den Abrufen, bei 429 abbrechen und beim nächsten Lauf weitermachen; der Tarifvergleich nennt die Zahl der
+  Tage mit Stundenwerten und Börsenpreisen.
+- Finanzguru (`abgaben.finanzguru_posten`): ohne frischen Export aus der Vorschau-Mail; zwei Abbuchungen mit gleichem
+  Namen, Rhythmus und Tag in einer Mail sind zwei Posten (z. B. Grundsteuer für zwei Objekte, Name mit „(2)“). Die
+  Tabelle in der Karte zeigt nur Posten rund ums Haus (`HAUS_POSTEN`, Feld `haus`).
+- Prüfen vor einem Release: `python -m pytest tests`, `node --check` für die Karte und – wo möglich – die Karte mit
+  einem echten Ergebnis (Dienst `daten`) im Browser ansehen; echte Ergebnisse dafür nur lokal, nie ins Repo.
+
 ## Paperless-Posteingang: Regel und Tag-Vergabe in Home Assistant (seit 14.12.2026, nicht in diesem Repo)
 
 - Wunsch des Nutzers (14.12.2026): Paperless soll Dokumente selbst ablegen und aus dem Posteingang nehmen; im
