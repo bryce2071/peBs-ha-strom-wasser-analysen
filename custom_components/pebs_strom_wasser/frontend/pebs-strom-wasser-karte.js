@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.28.2";
+const VERSION = "1.28.3";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -1019,6 +1019,10 @@ class PebsLeeren {
     const an = (art, f) => wurzel.addEventListener(art, f, true);
     an("pointerdown", (e) => this.runter(e));
     an("mousedown", (e) => {
+      // Ohne frisches pointerdown hier prüfen: Am Handy schluckt der Griff zum Vergrößern niedriger Textfelder (unten rechts,
+      // für Finger größer) die Berührung, nur mousedown und click kommen an (seit 28.12.2026).
+      const t = this.treffer;
+      if (!t || t.el !== e.target || Date.now() - t.zeit > 2500) this.runter(e);
       if (this.treffer && this.treffer.el === e.target) e.preventDefault(); // Fokus und Einfügemarke bleiben, wo sie sind
     });
     an("click", (e) => this.klick(e));
