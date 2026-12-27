@@ -68,6 +68,17 @@
 - Paperless-Übersicht (`koordinator._inventar`): nach Zeitplan höchstens alle 20 Stunden, beim Aktualisieren von Hand
   (Dienst `aktualisieren`, Knopf, Karte – `async_aktualisieren(..., uebersicht_neu=True)`, ab 1.14.0) immer, ebenso
   nach dem Zusammenführen. So verschwinden Befunde, die in Paperless erledigt sind, gleich aus der Karte.
+- Vorschläge der Paperless-Ordnung (`vorschlaege` in `ordnung.analysieren`): jeder steht nur, solange er in Paperless
+  nicht erledigt ist – Felder (`felder` leer), Speicherpfade (`speicherpfade` leer), Ansichten (unter 5) und ab 1.12.2
+  über `ordnung._vorschlaege_erledigt_pruefen`: Workflows (kein aktiver Workflow setzt einen Typ mit „rechnung“ im
+  Namen) und Grundsteuer (kein Dokument mit Tag oder Typ „grundsteuer“; sind Tag „Grundsteuer“ und Typ „Bescheid“ schon
+  angelegt, sagt der Vorschlag, dass nur noch die Bescheide fehlen). Das Ergebnis nutzt auch `ordnung._vorbereitet`
+  (Tags/Typen für offene Vorschläge zählen nicht als unbenutzt). Dafür liest `quellen.paperless_inventar` die Workflows
+  mit – nur lesen, gekürzt mit `ordnung.workflows_kurz`; ohne Recht darauf oder bei einem Fehler `None`, dann bleibt
+  der Vorschlag stehen. Eine gespeicherte Übersicht ohne Schlüssel `workflows` holt `_inventar` sofort neu. Tests:
+  `tests/test_ordnung.py` (`test_workflows_kurz`, `test_vorschlag_…`); in der Karte zugeklappt erklärt („Neu in
+  1.12.2“). Die Vorschläge selbst hat der Nutzer am 13.12.2026 in seinem Paperless umgesetzt (Felder, Speicherpfad
+  „Korrespondent/Jahr/Titel“, Workflows für Strom-/Wasserrechnungen und Grundsteuer-Bescheide, Obertag „Haus/Energie“).
 - `daten` mit `bereich` (ab 1.13.0) liefert nur diesen Teil des Ergebnisses (z. B. `ordnung`) – für Claude im Chat.
   Befunde der Paperless-Ordnung haben neben `beispiele` (8) alle Dokumente in `dokumente` (bis
   `ordnung.DOKUMENTE_MAX`); die Karte zeigt 8 und klappt den Rest auf (`_befundDoks`). Titel, Korrespondent und Typ
