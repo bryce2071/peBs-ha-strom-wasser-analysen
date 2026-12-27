@@ -29,12 +29,12 @@ STATUS_TEXT = {
 ALIAS = {"nichts_zu_tun": "hat_sich_erledigt", "nein": "abgelehnt", "ignorieren": "ignoriert",
          "wieder_offen": "offen", "zuruecksetzen": "offen", "pruefen": "zu_pruefen", "klaeren": "zu_klaeren"}
 SPAETER_MAX_TAGE = 730
-# „Später“ ohne Tag (Dienst wie bis 1.46, Zentrale im peBs Assistenten): so lange wie früher
+# „Später“ ohne Tag (Dienst von Hand, Zentrale im peBs Assistenten)
 SPAETER_STANDARD_TAGE = 30
 # Stand im peBs-Verbund (offen | erledigt | ignoriert | spaeter)
 VERBUND = {"erledigt": "erledigt", "hat_sich_erledigt": "erledigt", "abgelehnt": "ignoriert", "ignoriert": "ignoriert",
            "spaeter": "spaeter"}
-# Antworten bis 1.46 (Feld „art“)
+# Antworten bis 1.25 (Feld „art“; „spaeter“ gab es hier nicht, gilt wie in peBs Kontoauszüge 30 Tage)
 ALT = {"erledigt": "erledigt", "ignorieren": "ignoriert", "spaeter": "spaeter", "notiz": "offen"}
 
 
@@ -83,7 +83,7 @@ def antwort_neu(status: Any, spaeter: Any, heute: str, zeit: str, von: str = "ha
 
 
 def neu_lesen(a: Any) -> dict[str, Any]:
-    """Antwort im neuen Format – eine im alten (bis 1.46: art) wird umgerechnet, ohne das Original zu ändern."""
+    """Antwort im neuen Format – eine im alten (bis 1.25: art) wird umgerechnet, ohne das Original zu ändern."""
     if not isinstance(a, dict):
         return {}
     if "status" in a or "art" not in a:
@@ -99,7 +99,7 @@ def neu_lesen(a: Any) -> dict[str, Any]:
 
 
 def umstellen(antworten: dict[str, Any]) -> int:
-    """Gespeicherte Antworten im alten Format (bis 1.46) ins neue bringen. Antwort: wie viele umgestellt wurden."""
+    """Gespeicherte Antworten im alten Format (bis 1.25) ins neue bringen. Antwort: wie viele umgestellt wurden."""
     n = 0
     for k, a in list(antworten.items()):
         if isinstance(a, dict) and "art" in a and "status" not in a:
