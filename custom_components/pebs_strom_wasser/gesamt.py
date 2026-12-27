@@ -11,7 +11,10 @@ from .hilfen import d
 def belege_aus(daten: dict[str, Any]) -> list[dict[str, Any]]:
     """Gespeicherte Einträge (Quelle:ID → {meta, beleg}) in eine Liste ausgelesener Belege mit Herkunft."""
     belege = []
+    aus = set((daten.get("eingaben") or {}).get("dokumente_aus") or [])  # im peBs Assistenten zurückgenommen (ab 1.24.0)
     for schluessel, eintrag in (daten.get("belege") or {}).items():
+        if schluessel in aus:
+            continue
         if not eintrag.get("relevant") or not eintrag.get("beleg"):
             continue
         meta = eintrag.get("meta") or {}

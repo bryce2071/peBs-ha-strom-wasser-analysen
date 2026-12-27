@@ -27,6 +27,7 @@ from homeassistant.helpers.typing import ConfigType
 from .const import (
     ANTWORTEN,
     DIENST_VERBUND_DOKUMENTE,
+    DIENST_VERBUND_KORREKTUR,
     DIENST_VERBUND_EINTRAEGE,
     DIENST_VERBUND_STATUS,
     VERBUND_STATUS,
@@ -249,6 +250,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         except QuellenFehler as err:
             raise HomeAssistantError(str(err)) from err
 
+    async def _verbund_korrektur(call: ServiceCall) -> ServiceResponse:
+        return await _uebersicht(hass).async_verbund_korrektur(dict(call.data))
+
     def anmelden(name: str, funktion: Any, schema: vol.Schema | None, antwort: SupportsResponse) -> None:
         hass.services.async_register(DOMAIN, name, funktion, schema=schema, supports_response=antwort)
 
@@ -263,6 +267,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     anmelden(DIENST_VERBUND_EINTRAEGE, _verbund_eintraege, vol.Schema({}), SupportsResponse.ONLY)
     anmelden(DIENST_VERBUND_DOKUMENTE, _verbund_dokumente,
              vol.Schema({vol.Required("bezuege"): vol.All(cv.ensure_list, [cv.string])}), SupportsResponse.ONLY)
+    anmelden(DIENST_VERBUND_KORREKTUR, _verbund_korrektur, vol.Schema({vol.Optional("aktion", default="stand"): cv.string, vol.Optional("dokument"): vol.Any(None, cv.string),
+                         vol.Optional("paperless_id"): vol.Any(None, vol.Coerce(int)), vol.Optional("id"): vol.Any(None, cv.string),
+                         vol.Optional("wert"): vol.Any(None, cv.string), vol.Optional("angaben"): dict}), optional)
     anmelden(DIENST_VERBUND_STATUS, _verbund_status, vol.Schema({
         vol.Required("id"): cv.string, vol.Required("status"): vol.In(VERBUND_STATUS),
         vol.Optional("von", default=""): cv.string, vol.Optional("von_name"): cv.string,

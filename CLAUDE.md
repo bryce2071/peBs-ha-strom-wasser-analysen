@@ -131,3 +131,9 @@
   `async_track_time_interval` von dort statt aus `homeassistant.helpers.event` nehmen – `tests/test_nach_start.py`
   prüft das. Die Zeit läuft erst ab dem fertigen Start. Grund: Home Assistant wartet am Ende des Starts auf alle
   angemeldeten Aufgaben, höchstens 5 Minuten; das Einlesen hielt den Start so lange auf.
+
+## Korrigieren aus dem peBs Assistenten (ab 1.24.0)
+
+- Dienst `verbund_korrektur` (Vertrag: `docs/verbund.md` im Repo peBs-Assistent, Punkt 9; `aktion` stand | weg | zurueck |
+  aendern | annehmen, `paperless_id`/`dokument`, `id`, `wert`). „Gehört nicht zu Strom & Wasser“ lässt ein Dokument hier nicht mehr zählen. Code: `koordinator.async_verbund_korrektur`: `eingaben.dokumente_aus`, ausgelassen in `gesamt.belege_aus`.
+  Die Karte des Assistenten zeigt die Knöpfe unter „Verarbeitet und weitergeleitet an“ – ändern sich Felder, dort mitziehen.

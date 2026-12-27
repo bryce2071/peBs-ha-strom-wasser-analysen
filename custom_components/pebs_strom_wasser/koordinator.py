@@ -70,7 +70,8 @@ _LOGGER = logging.getLogger(__name__)
 LEER: dict[str, Any] = {
     "belege": {},  # Quelle:ID → {geaendert, leser, meta, relevant, beleg}
     "mail_uids": [],
-    "eingaben": {"tarife": [], "zaehler": [], "abrechnungen": [], "grundsteuer": [], "checkliste": {}},
+    "eingaben": {"tarife": [], "zaehler": [], "abrechnungen": [], "grundsteuer": [], "checkliste": {},
+                 "dokumente_aus": []},
     "antworten": {},
     "spot": {},  # Stunde (UTC, Sekunden, als Text) → €/MWh
     "spot_abruf": None,
@@ -736,6 +737,30 @@ class Uebersicht:
         """Ab 1.23.0 für „Verarbeitet und weitergeleitet an“ im peBs Assistenten."""
         return {"ok": True, "name": verbund.QUELLE_NAME, "karte": verbund.KARTE,
                 "treffer": verbund.dokument_orte(self.daten["belege"], bezuege)}
+
+    async def async_verbund_korrektur(self, d: dict[str, Any]) -> dict[str, Any]:
+        """Dienst ``verbund_korrektur`` (Vertrag in docs/verbund.md des peBs Assistenten): stand, weg (zählt hier
+        nicht), zurueck – für genau ein Paperless-Dokument (ab 1.24.0)."""
+        dk = f"paperless:{d['paperless_id']}" if d.get("paperless_id") else ""
+        liste = self.daten["eingaben"].setdefault("dokumente_aus", [])
+        weg = dk in liste
+        da = bool(dk) and (weg or bool(verbund.dokument_orte(self.daten["belege"], [dk])))
+        aktion = d.get("aktion") or "stand"
+        if aktion == "stand":
+            return {"ok": True, "name": verbund.QUELLE_NAME, "annehmen": "", "posten": [{
+                "id": dk, "titel": "Beleg", "weg": weg, "text": "zählt nicht mit" if weg else "",
+                "weg_text": "Gehört nicht zu Strom & Wasser"}] if da else []}
+        if not da:
+            return {"ok": False, "fehler": "Dieses Dokument kennt peBs Strom & Wasser nicht."}
+        if aktion not in ("weg", "zurueck"):
+            return {"ok": False, "fehler": f"Unbekannte Aktion „{aktion}“."}
+        if aktion == "weg" and not weg:
+            liste.append(dk)
+        elif aktion == "zurueck" and weg:
+            liste.remove(dk)
+        await self.async_aktualisieren("Dokument zurückgenommen" if aktion == "weg" else "Dokument zählt wieder", holen=False)
+        return {"ok": True, "text": "Zählt in Strom & Wasser nicht mehr." if aktion == "weg" else
+                "Zählt in Strom & Wasser wieder."}
 
     async def async_verbund_status(self, hid: str, status: str, von: str, von_name: str | None) -> dict[str, Any]:
         """Stand aus der Zentrale: in einer anderen Integration erledigt, ignoriert oder wieder geöffnet."""

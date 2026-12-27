@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_strom_wasser"
 NAME = "peBs Strom & Wasser"
-VERSION = "1.23.0"
+VERSION = "1.24.0"
 REPO = "https://github.com/bryce2071/peBs-strom-wasser-kostentracking"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -110,6 +110,7 @@ ORDNUNG_ARTEN = ("korrespondent", "typ", "tag")
 ANTWORTEN = ("erledigt", "ignorieren", "notiz", "zuruecksetzen")
 # peBs-Verbund (ab 1.20.0): Zentrale im peBs Assistenten (ab 1.69.0, docs/verbund.md dort)
 DIENST_VERBUND_EINTRAEGE = "verbund_eintraege"  # Hinweise mit Stand, Bezügen und Link (nur Antwort)
+DIENST_VERBUND_KORREKTUR = "verbund_korrektur"  # ab 1.24.0: Dokument zurücknehmen und wieder zählen
 DIENST_VERBUND_DOKUMENTE = "verbund_dokumente"  # ab 1.23.0: Bereiche, in denen ein Dokument steht (nur Antwort)
 DIENST_VERBUND_STATUS = "verbund_status"  # Stand aus der Zentrale
 VERBUND_STATUS = ("offen", "erledigt", "ignoriert", "spaeter")

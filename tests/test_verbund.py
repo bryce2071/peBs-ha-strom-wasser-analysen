@@ -1,5 +1,11 @@
 """peBs-Verbund (ab 1.20.0): Hinweise für die Zentrale – erfundene Daten."""
 
+import ast
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
 from custom_components.pebs_strom_wasser import verbund
 
 ERG = {
@@ -36,3 +42,31 @@ def test_dokument_orte():
     assert [x["titel"] for x in t] == ["Strom · Rechnung", "Strom · Vertrag", "Erbe & Vorsorge"]
     assert t[0]["link"] == {"karte": "custom:pebs-strom-wasser-karte", "parameter": {"pebs_tab": "strom"}}
     assert t[2]["link"]["karte"] == "custom:pebs-vorsorge-karte" and "Geheim" not in str(t)
+
+
+def _methode(name):
+    """Eine Methode des Koordinators ohne Home Assistant (nur sie wird übersetzt)."""
+    pfad = Path(verbund.__file__).with_name("koordinator.py")
+    baum = ast.parse(pfad.read_text(encoding="utf-8"))
+    knoten = next(n for n in ast.walk(baum) if isinstance(n, ast.AsyncFunctionDef) and n.name == name)
+    raum = {"verbund": verbund, "Any": Any}
+    exec(compile(ast.Module([knoten], []), str(pfad), "exec"), raum)  # noqa: S102 – eigener Quelltext
+    return raum[name]
+
+
+def test_korrektur():
+    """Ab 1.24.0: im peBs Assistenten zurücknehmen und wieder zählen."""
+    from custom_components.pebs_strom_wasser import gesamt
+
+    async def rechnen(_grund, holen=True):
+        assert not holen
+
+    daten = {"belege": {"paperless:5": {"relevant": True, "beleg": {"arten": ["strom"]}}}, "eingaben": {}}
+    u = SimpleNamespace(daten=daten, async_aktualisieren=rechnen)
+    los = lambda **d: asyncio.run(_methode("async_verbund_korrektur")(u, d))  # noqa: E731
+    assert los(paperless_id=5)["posten"][0]["weg"] is False and los(paperless_id=6)["posten"] == []
+    assert len(gesamt.belege_aus(daten)) == 1
+    assert los(paperless_id=5, aktion="weg")["ok"] and gesamt.belege_aus(daten) == []
+    assert los(paperless_id=5)["posten"][0]["weg"]
+    assert los(paperless_id=5, aktion="zurueck")["ok"] and len(gesamt.belege_aus(daten)) == 1
+    assert not los(paperless_id=6, aktion="weg")["ok"]
