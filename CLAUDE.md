@@ -83,6 +83,11 @@
   „So lassen“ (`ordnung_ausnahmen` je Befund) und „Behalten“ (`ordnung_behalten`) gehen in `ordnung.analysieren`
   ein; Tags/Typen, die ein aktiver Workflow vergibt oder die für einen offenen Vorschlag angelegt sind
   (`ordnung._vorbereitet`), zählen nicht als unbenutzt.
+  Ab 1.15.1: Aufträge, deren Befund es nicht mehr gibt (alles erledigt), zeigt `_plErledigt` unter „Von Claude
+  erledigt“ weiter an – mit Ergebnis, Links (Paperless-Adresse aus `ordnung.url`, wenn das Dokument in keinem Befund
+  mehr steht) und „Rückgängig“, bis der Auftrag entfernt wird; `_plFinden` sucht Aufträge über ihre Kennung, nicht
+  über den Befund. Die Vorschau von `paperless_aufraeumen` (`pruefen`) nennt bei einem einzelnen Eintrag den Grund
+  („… lässt sich nicht löschen: 2 Dokumente tragen ihn.“).
 - Von Hand zuordnen ab 1.16.0 (nur Karte, `PL_HAND` – für Befunde mit `aktion.was` korrespondent, ab 1.17.0 auch
   dokumenttyp; Texte aus `PL_HAND` wort/akk/dem/mehrzahl): Knopf
   „Von Hand zuordnen“ neben „Claude: …“ klappt `_plHandPanel` auf (Häkchen je Dokument aus `dokumente`, „Alle
