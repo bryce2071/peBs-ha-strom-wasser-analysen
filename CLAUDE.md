@@ -328,4 +328,8 @@
   zu wissen“ („Claude hakt mit ab (neu in 1.27)“). Test: `test_claude_hakt_hinweis_ab`.
 - Bekannter Fehler (gefunden 27.12.2026, offen): `strom.zaehlerstaende` ordnet einen Stand mit verdeckter Nummer („****95“)
   nur einem Zähler zu, der schon **frühere** Stände hat. Kommt die volle Nummer erst später, entstehen zwei Zähler und der
-  Zählerwechsel wird nicht mehr erkannt. Bis zur Behebung solche Stände von Hand ohne Nummer eintragen.
+  Zählerwechsel wird nicht mehr erkannt.
+- Dazu gehörender Fehler (gefunden 27.12.2026, offen): `zaehler.wechsel_annehmen` schätzt den Einbautag nur, solange der
+  neue Zähler genau eine Ablesung hat (`len(reihen[neu]) != 1`). Mit der zweiten fehlen alle Tage zwischen dem letzten
+  Stand des alten und dem ersten des neuen Zählers, also ganze Jahre. Behebung: mit der ersten Ablesung des neuen Zählers
+  schätzen, egal wie viele folgen; Test dazu. Bis dahin keine zweite Ablesung von Hand eintragen.
