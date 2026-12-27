@@ -249,6 +249,19 @@
   Aquarium (Steuerung), Logs-Auswertung (misst den Start selbst); Fahrtenbuch und Dawarich warten schon selbst mit
   `async_at_started`; die übrigen haben beim Start keine solche Aufgabe.
 
+## Getrennte Verbindungen zur NAS (ab 1.28.2, gemeinsamer Baustein)
+
+- `verbindung.py` ist in peBs Strom & Wasser und Krankenkassenleistungen gleich (Änderungen in beiden mitziehen). Anlass
+  (27.12.2026): Kurz nach dem Start trennte die NAS Verbindungen; aiohttp wiederholt PROPFIND nicht von selbst, und
+  `aiohttp.ClientError` ist kein `OSError` – der Abruf brach ab und blieb bis zum nächsten Zeitplan bei „holt“ stehen.
+  Seitdem fängt `_holen` jede Quelle einzeln ab.
+- `@nochmal` an jedem lesenden Abruf in `quellen.py` (neue ebenso): bis zu drei Versuche (`PAUSEN_S`), dann
+  `Verbindungsfehler` (ein `OSError`). Nie an Aufrufe, die auf dem Server etwas ändern. Zeitüberschreitungen werden nicht
+  sofort wiederholt.
+- `koordinator._alles_holen` (Zeitplan): Gab es Ausfälle (`verbindung.ausfaelle()`), holt es nach `NACHHOLEN_S` alles noch
+  einmal, höchstens `NACHHOLEN_MAX`-mal. Scheitert die Ordnersuche, wird ihr Ergebnis nicht gemerkt.
+- Tests: `tests/test_verbindung.py`.
+
 ## Korrigieren aus dem peBs Assistenten (ab 1.24.0)
 
 - Dienst `verbund_korrektur` (Vertrag: `docs/verbund.md` im Repo peBs-Assistent, Punkt 9; `aktion` stand | weg | zurueck |

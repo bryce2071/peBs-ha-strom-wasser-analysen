@@ -18,7 +18,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import ablageorte, auslesen, finanzguru, gesamt, hinweise, markt, ordnung, quellen, verbund
+from . import ablageorte, auslesen, finanzguru, gesamt, hinweise, markt, ordnung, quellen, verbindung, verbund
 from .const import (
     VERBUND_EREIGNIS,
     VERBUND_ZENTRALE,
@@ -121,6 +121,8 @@ class Uebersicht:
         self._pruef_sperre = asyncio.Lock()  # Paperless-Übersicht nicht doppelt gleichzeitig lesen (ab 1.15.0)
         self._nach_aenderung_timer: Any = None
         self._abmelden: list[Any] = []
+        self._nachholen_ab: Any = None  # Abruf nach einem Verbindungsabbruch (verbindung.py)
+        self._nachgeholt = 0
 
     # ------------------------------------------------------------------ Grundlagen
 
@@ -166,13 +168,38 @@ class Uebersicht:
         for ab in self._abmelden:
             ab()
         self._abmelden.clear()
+        self._nachholen_weg()
         if self._nach_aenderung_timer:
             self._nach_aenderung_timer()
             self._nach_aenderung_timer = None
         await self.async_speichern()
 
     async def _zeitplan(self, _jetzt: Any = None) -> None:
-        await self.async_aktualisieren("Zeitplan", holen=True)
+        self._nachholen_weg()
+        self._nachgeholt = 0
+        await self._alles_holen("Zeitplan")
+
+    async def _alles_holen(self, grund: str) -> None:
+        """Alle Quellen holen. War die NAS oder Paperless dabei nicht zu erreichen, in zehn Minuten noch einmal –
+        sonst bliebe es bis zum nächsten Zeitplan beim alten Stand."""
+        vorher = verbindung.ausfaelle()
+        await self.async_aktualisieren(grund, holen=True)
+        if verbindung.ausfaelle() == vorher or self._nachgeholt >= verbindung.NACHHOLEN_MAX:
+            return
+        if not self._abmelden:  # inzwischen beendet
+            return
+        self._nachgeholt += 1
+        self._nachholen_weg()
+        self._nachholen_ab = async_call_later(self.hass, verbindung.NACHHOLEN_S, self._nachholen)
+
+    async def _nachholen(self, _jetzt: Any = None) -> None:
+        self._nachholen_ab = None
+        await self._alles_holen("Nachgeholt nach Verbindungsabbruch")
+
+    def _nachholen_weg(self) -> None:
+        if self._nachholen_ab:
+            self._nachholen_ab()
+            self._nachholen_ab = None
 
     # ------------------------------------------------------------------ Lauf
 
@@ -418,12 +445,15 @@ class Uebersicht:
     # ------------------------------------------------------------------ Holen
 
     async def _holen(self, meldungen: list[str], uebersicht_neu: bool = False) -> None:
-        await self._paperless(meldungen)
-        await self._drive(meldungen)
-        await self._finanzguru(meldungen)
-        await self._mails(meldungen)
-        await self._inventar(meldungen, erzwingen=uebersicht_neu)
-        await self._spot(meldungen)
+        for name, schritt in (("Paperless", self._paperless), ("Synology Drive", self._drive),
+                              ("Finanzguru-Export", self._finanzguru), ("Mails", self._mails),
+                              ("Paperless-Übersicht", lambda m: self._inventar(m, erzwingen=uebersicht_neu)),
+                              ("Börsenstrompreise", self._spot)):
+            try:
+                await schritt(meldungen)
+            except Exception as err:  # noqa: BLE001 – eine Quelle soll die anderen nicht stoppen (ab 1.28.2)
+                _LOGGER.exception("Quelle fehlgeschlagen: %s", name)
+                meldungen.append(f"{name}: {err or type(err).__name__}")
 
     async def _beleg(self, meta: dict[str, Any], text: str) -> dict[str, Any]:
         dok = {"id": meta["id"], "titel": meta.get("titel"), "datum": meta.get("datum"), "text": text}
@@ -488,8 +518,10 @@ class Uebersicht:
                     ordner = await quellen.webdav_ordner_finden(self.hass, zugang)
                 except Exception as err:  # noqa: BLE001 – Suche ist ein Komfort, kein Muss
                     meldungen.append(f"Synology Drive: Ordnersuche fehlgeschlagen ({err})")
-                    ordner = []
-                self.daten["drive_gefunden"] = {"zeit": dt_util.now().isoformat(timespec="seconds"), "ordner": ordner}
+                    ordner = list(gemerkt.get("ordner") or [])  # nicht merken – beim nächsten Abruf neu suchen
+                else:
+                    self.daten["drive_gefunden"] = {"zeit": dt_util.now().isoformat(timespec="seconds"),
+                                                    "ordner": ordner}
             automatisch = True
             if not ordner:
                 self.status["quellen"]["drive"] = {"zustand": "keine passenden Ordner gefunden",
@@ -554,7 +586,9 @@ class Uebersicht:
                 ordner = await quellen.webdav_finanzguru_suchen(self.hass, zugang) or ordner
             except Exception as err:  # noqa: BLE001 – Suche ist ein Komfort, kein Muss
                 meldungen.append(f"Finanzguru-Export: Suche fehlgeschlagen ({err})")
-            self.daten["finanzguru_ordner"] = {"zeit": dt_util.now().isoformat(timespec="seconds"), "ordner": ordner}
+            else:
+                self.daten["finanzguru_ordner"] = {"zeit": dt_util.now().isoformat(timespec="seconds"),
+                                                   "ordner": ordner}
         if not ordner:
             self.status["quellen"]["finanzguru"] = {"zustand": "kein Export gefunden"}
             return
