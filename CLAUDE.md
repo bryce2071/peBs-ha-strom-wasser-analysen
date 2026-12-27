@@ -126,6 +126,36 @@
   (`_plHandAuffrischen`), während des Tippens in diesen Feldern wartet `_render` bis zum Verlassen (`_plHandTippt`).
   Ändern sich Dienst, Felder oder Antwort im Assistenten (`aufraeumen._zuordnen`), hier mitziehen.
 
+## Paperless-Posteingang: Regel und Tag-Vergabe in Home Assistant (seit 14.12.2026, nicht in diesem Repo)
+
+- Wunsch des Nutzers (14.12.2026): Paperless soll Dokumente selbst ablegen und aus dem Posteingang nehmen; im
+  Posteingang bleibt nur, was sich nicht automatisch zuordnen lässt. Umgesetzt außerhalb dieser Integration – beim
+  Arbeiten an der Paperless-Ordnung nichts davon doppelt bauen:
+  - Automation „Paperless: zugeordnete Dokumente aus dem Posteingang nehmen“ (bei jeder Änderung des Sensors
+    „Dokumente im Posteingang“ der Paperless-ngx-Integration und alle 30 Minuten, nicht in den ersten 3 Minuten nach
+    einem Neustart) löst seit 26.12.2026 das Ereignis `pebs_paperless_posteingang` aus; darauf hört
+    `pyscript/paperless_ordnung.py` (Dienst `pyscript.paperless_ordnung_posteingang`). Regel: Der Posteingangs-Tag
+    fällt weg, sobald Korrespondent, Dokumenttyp und mindestens ein inhaltlicher Tag gesetzt sind (`_ToDo`,
+    `HA-Import` und `Bezahlt` zählen nicht). Betrachtet werden nur Dokumente, die seit dem Start dazukamen oder damals
+    im Posteingang lagen; legt der Nutzer ein Dokument selbst zurück, bleibt es dort. Entfernt nur den
+    Posteingangs-Tag (`bulk_edit` mit `modify_tags`), überschreibt keine Tags. Zustand:
+    `pyscript/paperless_posteingang.json`; zurücklegen: `pyscript.paperless_ordnung_posteingang_zurueck`.
+  - Ein Paperless-Workflow ging dafür nicht: Workflow-Filter prüfen nur bestimmte Korrespondenten bzw. Typen, nicht
+    „irgendeiner gesetzt“.
+  - Geplante Claude-Aufgabe „Paperless – Tags vergeben“ (täglich 07:13 und 20:13): gibt Posteingangs-Dokumenten ohne
+    inhaltlichen Tag 1–3 vorhandene Tags (`pyscript.paperless_ordnung_tags_setzen`), legt keine an, entfernt nichts.
+  - In Paperless stehen Korrespondenten und Dokumenttypen seit 14.12.2026 auf Zuweisung „Automatisch“, Tags bewusst
+    nicht (sonst hängt Paperless an Importe des peBs Assistenten eigene Tags). Neue Korrespondenten und Typen deshalb
+    mit „Automatisch“ anlegen (wie „… neu anlegen“ ab 1.16.0).
+- Folge für die Karte: Im Befund zum Posteingang stehen meist nur Dokumente, denen noch etwas fehlt.
+- Weitere Hilfsdienste für Claude im Chat in derselben Datei (Präfix `pyscript.paperless_ordnung_`): `liste`, `text`,
+  `lesen` (nur lesen), `tags_setzen`, `tags_entfernen`, `tag_anlegen`, `papierkorb`, `zuordnung_automatisch`,
+  `rueckgaengig`, `pruefen`; Protokoll `pyscript/paperless_ordnung_protokoll.json`. Den Paperless-Schlüssel nehmen sie
+  aus der Paperless-ngx-Integration von Home Assistant.
+- Dashboard „Persönlicher Assistent“, Reiter Paperless-Ordnung: Die Karte steht in einem `vertical-stack` mit
+  zugeklappten Erklärungen darunter („Neu (15.12.2026)“ und „Neu (14.12.2026): Der Posteingang räumt sich selbst auf“)
+  – beim Ändern des Dashboards erhalten.
+
 ## Zahlen vom Menü bis zum Eintrag (ab 1.22.0, Regel für alle peBs-Karten)
 
 - Wunsch des Nutzers: Jede Zahl im Menü führt über Tab → Reiter der Karte → farbigen Bereich bis zum einzelnen Eintrag;
