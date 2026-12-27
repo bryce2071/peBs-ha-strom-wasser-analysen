@@ -41,6 +41,19 @@
   `pebs-strom-wasser-karte` (nur rund ums Haus), `pebs-vorsorge-karte` (Erbe & Vorsorge) und
   `pebs-paperless-ordnung-karte` (Paperless-Ordnung). Hinweise der Bereiche `vorsorge` und `ordnung` gehören nicht in
   die Haus-Karte und zählen nicht bei `hinweise_offen`/`sparpotenzial` (`auswertung.HAUS_BEREICHE`).
+- Was 1.11.0 sonst festlegt: Der Sensor „Offene Hinweise“ zählt nur Haus-Hinweise; Erbe & Vorsorge und Paperless
+  stehen als Attribute `erbe_vorsorge` und `paperless_ordnung` daneben, der Sensor „Vorsorge“ hat `offene_hinweise`,
+  `kennzahlen.vorsorge`/`kennzahlen.ordnung` haben je `hinweise_offen`/`hinweise_hoch`. Die beiden eigenen Karten sind
+  Unterklassen der Haus-Karte (`static get KARTE()`), ohne Tabs und ohne Drucken; `tab: vorsorge` bzw. `tab: ordnung`
+  an der Haus-Karte (Einstellung bis 1.10) zeigt die jeweilige Karte. Wichtige Paperless-Befunde haben Erledigt,
+  Ignorieren und Notiz direkt am Befund (gleiche Kennung wie ihr Hinweis). `HERKUNFT` bleibt „peBs Strom & Wasser“,
+  damit angelegte Aufgaben und Fragen an Claude zugeordnet bleiben.
+- Wo die Karten liegen (eingerichtet am 13.12.2026): Haus-Karte im Dashboard Finanzen, Tab „Strom & Wasser“
+  (`dashboard-finanzen/strom-wasser`), „peBs Erbe & Vorsorge“ als eigener Tab direkt danach
+  (`dashboard-finanzen/erbe-vorsorge`), „peBs Paperless-Ordnung“ im Dashboard „Persönlicher Assistent“
+  (`pebs-assistent/paperless-ordnung`). Die eingeklappten Erklärungen („Neu in 1.11“) nennen diese Orte – zieht ein
+  Tab um, dort mitändern. Offen: Seit 24.12.2026 liegt der Tab „Ordnerstruktur“ im Dashboard „Sonstiges“, die
+  Erklärung „… (neben „Ordnerstruktur“)“ in der Haus- und der Paperless-Karte stimmt so nicht mehr.
 - Ändert sich das Auslesen so, dass alte Ergebnisse falsch wären: `LESER_VERSION` in `const.py` erhöhen – dann werden alle Dokumente neu gelesen.
 - Drive-Ordner ab 1.10.0 zentral: `ablageorte.py` (gleiche Datei in peBs Kontoauszüge, Versicherungen und
   Krankenkassenleistungen – dort mitziehen) fragt `pebs_ordnerstruktur.ablageorte` nach den Ordnern der Themen in
