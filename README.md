@@ -35,6 +35,9 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
   Sommer) samt Spanne, Kosten, Stand zum Jahresende und einer Probe gegen das letzte Jahr. Tage ohne Sensor werden nach
   dem Smart Meter des Wechselrichters verteilt, der vorher an den echten Zähler angeglichen wird; vom Versorger
   geschätzte Stände werden erkannt und markiert.
+- **Hinweise abhaken** (ab 1.26.0): wie „Zu tun“ im peBs Assistenten – Kreis vor jedem Hinweis, Auswahl offen, zu prüfen,
+  zu klären, wartet auf Antwort, später … (bis zu einem Tag), erledigt, nichts zu tun, nein – mache ich nicht, ignoriert;
+  mit „Rückgängig“. Zurückgestellte und erledigte stehen zugeklappt unter den offenen; frühere Antworten gelten weiter.
 - **Heizung & PV:** Herkunft des Stroms (Netz/PV), Autarkie, Eigenverbrauch, Wärmepumpe mit Arbeitszahl,
   Heizkosten Gas gegen Wärmepumpe je Heizperiode, Wallbox, Einspeisung mit Vergütung und EEG-Ende, KfW-Fristen.
 - **Wasser:** Abrechnungen, Verbrauch je Person und Tag, Kosten nach Trinkwasser/Schmutzwasser/Grundgebühr/
@@ -133,7 +136,8 @@ Energie-Dashboard mit Langzeitstatistik. Börsenpreise kommen von Energy-Charts 
 `aktualisieren` (holt von Hand auch die Paperless-Übersicht neu, sonst einmal am Tag), `daten` (komplettes Ergebnis als Antwort; mit `bereich`, z. B. `ordnung`, nur diesen Teil – je
 Befund mit allen Dokumenten in `dokumente`), `tarif_eintragen`, `zaehlerstand_eintragen`,
 `abrechnung_eintragen` (Strom, Wasser, Gas, Einspeisung), `grundsteuer_eintragen` (auch: Finanzguru-Abbuchung einem
-Objekt zuordnen), `hinweis_beantworten`, `checkliste_setzen`, `probelauf` (Text testweise auslesen),
+Objekt zuordnen), `hinweis_beantworten` (ab 1.26.0 mit den Zuständen von „Zu tun“ im peBs Assistenten: offen, zu_pruefen,
+zu_klaeren, wartet, spaeter mit Tag, erledigt, hat_sich_erledigt, abgelehnt, ignoriert, notiz), `checkliste_setzen`, `probelauf` (Text testweise auslesen),
 `paperless_zusammenfuehren` (fast gleiche Korrespondenten, Dokumenttypen oder Tags zusammenführen: `art`
 `korrespondent`/`typ`/`tag`, `von` eine oder mehrere Schreibweisen, `nach` der Eintrag, der bleibt – Name oder
 Kennung wie `#12` –, `probelauf` zeigt nur, was passieren würde; nur für Administratoren), `paperless_pruefen`

@@ -392,7 +392,7 @@
     },
     "hinweis_beantworten": {
       "name": "Hinweis beantworten",
-      "description": "Hinweis als erledigt markieren, ignorieren oder eine Notiz speichern.",
+      "description": "Zustand eines Hinweises setzen – wie „Zu tun“ im peBs Assistenten (offen, zu prüfen, zu klären, wartet auf Antwort, später mit Tag, erledigt, nichts zu tun, nein – mache ich nicht, ignoriert) – oder eine Notiz speichern.",
       "fields": {
         "hinweis_id": {
           "name": "Hinweis",
@@ -400,11 +400,15 @@
         },
         "antwort": {
           "name": "Antwort",
-          "description": "erledigt, ignorieren, notiz oder zuruecksetzen."
+          "description": "offen, zu_pruefen, zu_klaeren, wartet, spaeter, erledigt, hat_sich_erledigt (nichts zu tun), abgelehnt (nein – mache ich nicht), ignoriert oder notiz. Ältere Werte wie ignorieren und zuruecksetzen gelten weiter."
         },
         "notiz": {
           "name": "Notiz",
           "description": "Freitext."
+        },
+        "spaeter": {
+          "name": "Später bis",
+          "description": "Tag, ab dem der Hinweis wieder oben steht (bei „spaeter“; ohne Tag 30 Tage)."
         }
       }
     },

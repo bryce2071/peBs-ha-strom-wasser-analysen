@@ -158,7 +158,7 @@ def test_hinweise_vollstaendig_und_eindeutig(ergebnis):
     assert "vorsorge_digital" in ids
     assert any(i.startswith("strom_steuer2027_") for i in ids) and any(i.startswith("strom_schluss_") for i in ids)
     ignoriert = next(h for h in hs if h["id"] == "vorsorge_testament")
-    assert ignoriert["offen"] is False and ignoriert["antwort"]["art"] == "ignorieren"
+    assert ignoriert["offen"] is False and ignoriert["antwort"]["status"] == "ignoriert"  # ab 1.26.0: Zustände wie „Zu tun“
     # offene Hinweise zuerst, wichtige vor Tipps
     offen = [h["offen"] for h in hs]
     assert offen == sorted(offen, reverse=True)

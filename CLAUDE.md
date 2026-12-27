@@ -197,6 +197,27 @@
 - Ab 1.23.0 Dienst `verbund_dokumente` (`verbund.dokument_orte`, `BEREICHE` je Art aus `auslesen.ARTEN`): für „Verarbeitet
   und weitergeleitet an“ im peBs Assistenten (ab 1.85.0). Neue Belegarten dort ergänzen. Sprung `?pebs_tab=<Reiter>`.
 
+## Hinweise abhaken wie „Zu tun“ (ab 1.26.0)
+
+- Wunsch des Nutzers (20./27.12.2026): Hinweise in allen peBs-Integrationen im gleichen Stil und mit denselben Antworten
+  wie „Zu tun“ im peBs Assistenten (Vorlage peBs Krankenkassenleistungen 1.14.0, gleich in peBs Kontoauszüge 1.47.0).
+- `hinweise.py` (ohne HA, gleich wie in peBs Kontoauszüge bis auf die Versionsangaben): `STATUS`/`ABSCHLUSS`/
+  `STATUS_TEXT` (Schlüssel wie `logik.AUFGABE_STATUS` im Assistenten), `ALIAS` (alte Werte `ignorieren`,
+  `zuruecksetzen`), `antwort_neu` („spaeter“ = status offen + Tag `spaeter`, ohne Tag 30 Tage; „offen“ = Antwort weg),
+  `stand`, `VERBUND`, `text`, `umstellen`/`neu_lesen` (Antworten bis 1.25: {art erledigt|ignorieren|notiz}).
+- `auswertung.antworten_anwenden(hs, antworten, heute)`: `antwort` = Stand (nur wenn beantwortet), `offen` = stand.offen
+  (zählt auch zu prüfen, zu klären, wartet; zurückgestellte bis zum Tag nicht). `verbund.status(antwort, heute)` – aus
+  gespeicherter Antwort oder Stand; altes „ignorieren“ mit `verbund.status` „erledigt“ bleibt erledigt.
+  `koordinator.async_beantworten` (Dienst `hinweis_beantworten`, Feld `spaeter`): Antwort ok, status, spaeter, text,
+  vorher; „notiz“ ändert nur die Notiz. `async_laden` stellt alte Antworten um.
+- Karte: Konstanten wie in den anderen peBs-Karten mit Hinweisen (`AUFGABE_STATUS` … `statusWahl`); `_hHaken` (Kreis in
+  `.b-kopf`, auch an Paperless-Befunden mit Hinweis), `_antwortText` (Chips + `select.st-wahl[data-hinweis]`, Notiz),
+  `_antwortKnoepfe` (`_hSpaeterHtml` am gewählten Hinweis + Notiz), `_hinweise(bereich)`: darunter `_hBereichHtml`
+  „Zurückgestellt“/„Erledigt“ je Reiter (Schlüssel `spaeter:<bereich>`, Zahl `.g-zahl.grau`, Fußknopf), Aktionen `h-…`
+  in `_hAktion`, `_hAntwort` (Dienst direkt über callWS – `_dienst` gibt nur true/false –, neu laden, `_meldung(text,
+  {aktion: "h-zurueck", text: "Rückgängig"})`), `_meldung`/`_meldungZeigen` (übersteht das Neuzeichnen, sticky).
+  Hilfe in „Wichtig zu wissen“. Test: `tests/test_hinweise_status.py`.
+
 ## Zeitgeber erst nach dem Start (ab 1.21.2, gemeinsamer Baustein)
 
 - `nach_start.py` ist in allen peBs-Integrationen gleich (Änderungen überall mitziehen): `async_call_later` und

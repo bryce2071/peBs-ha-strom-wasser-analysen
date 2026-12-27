@@ -67,7 +67,7 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
     hs = auswertung.hinweise(s, en, w, ab, v, o, dyn, heute, opt, k.get("preis_helfer"))
     if versorger or ab["grundsteuer"].get("erstattungen"):
         hs += auswertung.konto_hinweise(s, w, ab, export)
-    auswertung.antworten_anwenden(hs, daten.get("antworten") or {})
+    auswertung.antworten_anwenden(hs, daten.get("antworten") or {}, heute)
     fr = auswertung.fristen(s, en, w, ab, heute)
     kz = auswertung.kennzahlen(s, en, w, ab, v, o, hs, fr, heute)
     dokumente = sorted(({"quelle": b["quelle"], "id": b["id"], "titel": b.get("titel"), "url": b.get("url"),

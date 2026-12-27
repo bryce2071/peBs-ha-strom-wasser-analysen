@@ -10,7 +10,10 @@ einer Antwort hier auch die Claude-Fragen und Aufgaben, die aus dem Hinweis ents
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Any
+
+from . import hinweise as hinw
 
 QUELLE_NAME = "peBs Strom & Wasser"
 KARTEN = {"ordnung": "custom:pebs-paperless-ordnung-karte", "vorsorge": "custom:pebs-vorsorge-karte"}
@@ -71,14 +74,14 @@ def bezuege(h: dict[str, Any], namen: dict[str, str]) -> list[str]:
     return list(dict.fromkeys(aus))
 
 
-def status(antwort: dict[str, Any] | None) -> str:
-    art = (antwort or {}).get("art")
-    v = (antwort or {}).get("verbund") or {}
-    if art == "erledigt":
+def status(antwort: dict[str, Any] | None, heute: str | None = None) -> str:
+    """offen | erledigt | ignoriert | spaeter für die Zentrale – aus einer gespeicherten Antwort oder ihrem Stand (ab
+    1.26.0 mit den Zuständen von „Zu tun“: nichts zu tun → erledigt, nein – mache ich nicht → ignoriert)."""
+    a = antwort or {}
+    st = a["status"] if "zu" in a and "offen" in a else hinw.stand(a, heute or date.today().isoformat())["status"]
+    if st == "ignoriert" and (a.get("verbund") or {}).get("status") == "erledigt":
         return "erledigt"
-    if art == "ignorieren":
-        return "ignoriert" if v.get("status") != "erledigt" else "erledigt"
-    return "offen"
+    return hinw.VERBUND.get(st, "offen")
 
 
 def eintraege(ergebnis: dict[str, Any]) -> list[dict[str, Any]]:

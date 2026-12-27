@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_strom_wasser"
 NAME = "peBs Strom & Wasser"
-VERSION = "1.25.1"
+VERSION = "1.26.0"
 REPO = "https://github.com/bryce2071/peBs-strom-wasser-kostentracking"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -107,7 +107,10 @@ DIENST_AUFRAEUMEN = "paperless_aufraeumen"  # unbenutzte Tags/Typen, „So lasse
 AUFRAEUMEN_AKTIONEN = ("pruefen", "loeschen", "behalten", "nicht_behalten", "wiederherstellen", "ausnehmen",
                        "einbeziehen")
 ORDNUNG_ARTEN = ("korrespondent", "typ", "tag")
-ANTWORTEN = ("erledigt", "ignorieren", "notiz", "zuruecksetzen")
+# ab 1.26.0 die Zustände von „Zu tun“ im peBs Assistenten (hinweise.STATUS), dazu „spaeter“ (mit Tag) und „notiz“;
+# die alten Werte (ignorieren, zuruecksetzen) gelten weiter
+ANTWORTEN = ("offen", "zu_pruefen", "zu_klaeren", "wartet", "spaeter", "erledigt", "hat_sich_erledigt", "abgelehnt",
+             "ignoriert", "notiz", "ignorieren", "zuruecksetzen", "nichts_zu_tun", "nein")
 # peBs-Verbund (ab 1.20.0): Zentrale im peBs Assistenten (ab 1.69.0, docs/verbund.md dort)
 DIENST_VERBUND_EINTRAEGE = "verbund_eintraege"  # Hinweise mit Stand, Bezügen und Link (nur Antwort)
 DIENST_VERBUND_KORREKTUR = "verbund_korrektur"  # ab 1.24.0: Dokument zurücknehmen und wieder zählen

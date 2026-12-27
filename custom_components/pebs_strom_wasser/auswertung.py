@@ -7,6 +7,7 @@ import datetime as dt
 import re
 from typing import Any
 
+from . import hinweise as hinw
 from .hilfen import d, iso, plus_tage
 from .wissen import STROM, quelle
 
@@ -275,11 +276,16 @@ def hinweise(strom: dict[str, Any], energie: dict[str, Any], wasser: dict[str, A
     return h
 
 
-def antworten_anwenden(hs: list[dict[str, Any]], antworten: dict[str, Any]) -> None:
+def antworten_anwenden(hs: list[dict[str, Any]], antworten: dict[str, Any], heute: str | None = None) -> None:
+    """Antworten an die Hinweise hängen (ab 1.26.0 mit den Zuständen von „Zu tun“, ``hinweise.stand``): ``antwort`` =
+    was die Karte zeigt (status, spaeter, wieder, zeit, von, notiz, verbund), ``offen`` = steht unter den offenen –
+    auch „zu prüfen“, „zu klären“ und „wartet auf Antwort“; zurückgestellte bis zu ihrem Tag nicht."""
+    heute = heute or dt.date.today().isoformat()
     for x in hs:
         a = antworten.get(x["id"])
-        x["antwort"] = a
-        x["offen"] = not (a and a.get("art") in ("erledigt", "ignorieren"))
+        st = hinw.stand(a, heute)
+        x["antwort"] = st if a else None
+        x["offen"] = st["offen"]
     reihenfolge = {"hoch": 0, "mittel": 1, "niedrig": 2, "info": 3}
     hs.sort(key=lambda x: (not x["offen"], reihenfolge.get(x["schwere"], 4), x.get("frist") or "9999"))
 

@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.25.1";
+const VERSION = "1.26.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -62,6 +62,28 @@ const F = { strom: 0, gas: 1, wasser: 2, pv: 3, wallbox: 4, einspeisung: 5, wp: 
 const STATUS_FARBE = { hoch: "#dc3c3d", mittel: "#f18a59", niedrig: "#2f8fd8", info: "#8a8a8a", gut: "#0aac23" };
 const SCHWERE_TEXT = { hoch: "Wichtig", mittel: "Prüfen", niedrig: "Tipp", info: "Info" };
 const SCHWERE_ICON = { hoch: "mdi:alert-circle", mittel: "mdi:alert", niedrig: "mdi:lightbulb-on-outline", info: "mdi:information-outline" };
+// Hinweise abhaken (ab 1.26.0) – dieselben Zustände wie „Zu tun“ im peBs Assistenten, gleich in den peBs-Karten mit
+// Hinweisen. Abgeschlossen sind erledigt und die drei ohne Tun (nichts zu tun, nein – mache ich nicht, ignoriert);
+// „später“ stellt einen Hinweis bis zu einem Tag zurück.
+const AUFGABE_STATUS = [["offen", "offen"], ["zu_pruefen", "zu prüfen"], ["zu_klaeren", "zu klären"], ["wartet", "wartet auf Antwort"], ["erledigt", "erledigt"], ["hat_sich_erledigt", "nichts zu tun"], ["abgelehnt", "nein – mache ich nicht"], ["ignoriert", "ignoriert"]];
+const STATUS_NAME = { ...Object.fromEntries(AUFGABE_STATUS), spaeter: "später" };
+const STATUS_ABSCHLUSS = ["erledigt", "hat_sich_erledigt", "abgelehnt", "ignoriert"];
+const STATUS_OHNE_TUN = { hat_sich_erledigt: "mdi:minus-circle-outline", abgelehnt: "mdi:close-circle-outline", ignoriert: "mdi:cancel" };
+const tagIso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const tagPlus = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return tagIso(d); };
+const monatPlus = (n) => {
+  const d = new Date(); d.setHours(12, 0, 0, 0);
+  const t = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n);
+  d.setDate(Math.min(t, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return tagIso(d);
+};
+const tagText = (iso) => new Date(`${String(iso).slice(0, 10)}T12:00:00`).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: String(iso).slice(0, 4) === String(new Date().getFullYear()) ? undefined : "2-digit" });
+const SPAETER_WAHL = [["Morgen", () => tagPlus(1)], ["In 3 Tagen", () => tagPlus(3)], ["In 1 Woche", () => tagPlus(7)], ["In 2 Wochen", () => tagPlus(14)], ["In 1 Monat", () => monatPlus(1)]];
+// Auswahl an jedem Hinweis: was noch zu tun ist (mit „später …“), darunter die Abschlüsse – wie im Assistenten
+const statusWahl = (st, spaeter = "") => [
+  ["noch zu tun", [...AUFGABE_STATUS.filter(([k]) => !STATUS_ABSCHLUSS.includes(k)), ["spaeter", st === "spaeter" && spaeter ? `später – ab ${tagText(spaeter)}` : "später …"]]],
+  ["abschließen", AUFGABE_STATUS.filter(([k]) => STATUS_ABSCHLUSS.includes(k))],
+].map(([titel, liste]) => `<optgroup label="${titel}">${liste.map(([k, n]) => `<option value="${k}" ${k === st ? "selected" : ""}>${n}</option>`).join("")}</optgroup>`).join("");
 const BEREICH_ICON = { strom: "mdi:lightning-bolt", energie: "mdi:solar-power-variant", wasser: "mdi:water", abgaben: "mdi:home-city", vorsorge: "mdi:shield-home", ordnung: "mdi:folder-search" };
 const VORSORGE_TEXT = { gefunden: "gefunden", erledigt: "erledigt", offen: "offen", nicht_relevant: "nicht relevant" };
 // Tabs der Haus-Karte. Erbe & Vorsorge und die Paperless-Ordnung haben seit 1.11.0 eigene Karten (KARTEN).
@@ -2746,13 +2768,23 @@ class PebsStromWasserKarte extends HTMLElement {
     }
   }
 
-  _meldung(text) {
+  /* Meldung über dem Inhalt; mit aktion = { aktion, text } ein Knopf darin (z. B. „Rückgängig“, ab 1.26.0) – dann
+     bleibt sie länger stehen. Sie übersteht das Neuzeichnen und bleibt beim Rollen oben im Bild. */
+  _meldung(text, aktion = null) {
+    this._mInhalt = { text, aktion, bis: Date.now() + (aktion ? 15000 : 6000) };
+    clearTimeout(this._mt);
+    this._mt = setTimeout(() => { this._mInhalt = null; this._meldungZeigen(); }, aktion ? 15000 : 6000);
+    this._meldungZeigen();
+  }
+
+  _meldungZeigen() {
     const m = this.shadowRoot.querySelector(".meldung");
     if (!m) return;
-    m.textContent = text;
+    const i = this._mInhalt;
+    if (!i || Date.now() > i.bis) { m.hidden = true; m.textContent = ""; return; }
+    m.innerHTML = `${esc(i.text)}${i.aktion ? ` <button class="link meldung-knopf" data-aktion="${esc(i.aktion.aktion)}"><ha-icon icon="mdi:undo-variant"></ha-icon>${esc(i.aktion.text)}</button>` : ""}`;
     m.hidden = false;
-    clearTimeout(this._mt);
-    this._mt = setTimeout(() => { m.hidden = true; }, 6000);
+    m.querySelector("[data-aktion]")?.addEventListener("click", (ev) => { ev.stopPropagation(); this._aktion(ev.currentTarget, ev); });
   }
 
   // ------------------------------------------------------------------ Rahmen
@@ -2792,6 +2824,7 @@ class PebsStromWasserKarte extends HTMLElement {
         <div class="fuss">${{ vorsorge: "Sachliche Übersicht mit Quellen – keine Rechts- oder Steuerberatung", ordnung: "Gezählt und gelesen – in Paperless geändert wird nur auf deinen Knopfdruck: Zusammenführen, Löschen, Zuordnen, Aufträge an Claude" }[this._karte] || "Sachliche Übersicht mit Quellen – keine Rechts-, Steuer- oder Energieberatung"} · peBs Strom &amp; Wasser v${VERSION}</div>
       </ha-card>`;
     this._verdrahten();
+    this._meldungZeigen();
     // Bei vielen Tabs auf dem Handy: der gewählte bleibt im Bild
     const an = this.shadowRoot.querySelector(".tab.an"); const nav = an?.parentElement;
     if (nav && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = an.offsetLeft - nav.offsetLeft - (nav.clientWidth - an.offsetWidth) / 2;
@@ -2823,7 +2856,8 @@ class PebsStromWasserKarte extends HTMLElement {
   _hilfeAllgemein() {
     // Bedienung – gleich in allen drei Karten
     const bedienung = [
-      "<b>Dazu in anderen Integrationen (neu in 1.20):</b> Unter jedem Hinweis steht zugeklappt „Dazu in anderen Integrationen: …“, wenn die Zentrale im peBs Assistenten (ab 1.69) etwas dazu findet – Abbuchungen des Stromlieferanten in peBs Kontoauszüge, Dokumente, Claude-Fragen und Aufgaben. Antippen zeigt alles, „Öffnen“ springt hin. „Erledigt“ oder „Ignorieren“ gilt über die Zentrale auch für die Claude-Fragen und Aufgaben (aus „Als Aufgabe“), die aus dem Hinweis entstanden sind; „Zurücksetzen“ öffnet sie wieder.",
+      "<b>Dazu in anderen Integrationen (neu in 1.20):</b> Unter jedem Hinweis steht zugeklappt „Dazu in anderen Integrationen: …“, wenn die Zentrale im peBs Assistenten (ab 1.69) etwas dazu findet – Abbuchungen des Stromlieferanten in peBs Kontoauszüge, Dokumente, Claude-Fragen und Aufgaben. Antippen zeigt alles, „Öffnen“ springt hin. Abhaken gilt über die Zentrale auch für die Claude-Fragen und Aufgaben (aus „Als Aufgabe“), die aus dem Hinweis entstanden sind; „offen“ in der Auswahl öffnet sie wieder.",
+      "<b>Hinweise abhaken wie „Zu tun“ (neu in 1.26):</b> Vor jedem Hinweis (und jedem wichtigen Befund der Paperless-Ordnung) steht ein Kreis – antippen hakt ihn als erledigt ab, noch einmal antippen öffnet ihn wieder. Darunter die Auswahl wie im peBs Assistenten: <i>offen</i>, <i>zu prüfen</i>, <i>zu klären</i>, <i>wartet auf Antwort</i> und <i>später …</i> (morgen, in 3 Tagen, 1 Woche, 2 Wochen, 1 Monat oder ein eigener Tag), zum Abschließen <i>erledigt</i>, <i>nichts zu tun</i>, <i>nein – mache ich nicht</i> und <i>ignoriert</i>. Nach jeder Änderung steht oben <b>Rückgängig</b>. Zurückgestellte stehen zugeklappt unter „Zurückgestellt“ und kommen am gewählten Tag mit „wieder da“ zurück; Abgeschlossenes steht zugeklappt unter „Erledigt“. Mit zählen nur offene Hinweise (auch „zu prüfen“, „zu klären“, „wartet auf Antwort“). Die Notiz bleibt wie bisher, frühere Antworten gelten weiter.",
       "<b>Speichern:</b> Der gedrückte Knopf blinkt „Wird gespeichert …“ und zeigt danach „✓ Gespeichert“ – klappt es nicht, steht dort rot „✗ Nicht gespeichert“ mit dem Grund darunter. Klappt das Eingabefeld nach dem Speichern zu, steht der Stand an seiner Überschrift.",
       "<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, aktualisiert sich die Karte nicht, damit die Markierung bleibt; danach holt sie es nach. In Diagrammen zeigt ein Tipp auf einen Balken, Punkt oder ein Stück die Werte in einem Zettel: Er bleibt stehen, bis du daneben tippst, lässt sich markieren und hat „Kopieren“ für alles.",
       "<b>✕ zum Leeren:</b> Steht in einem Such- oder Eingabefeld etwas, zeigt es rechts ein ✕ – in Suchfeldern immer, in den anderen Feldern, während du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld; ein Suchfeld leert sich, ohne dass die Tastatur aufgeht. Strg+Z holt den Text gleich danach zurück. Datum und Uhrzeit haben kein ✕.",
@@ -2895,7 +2929,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "Unter jedem Hinweis in „Das Wichtigste jetzt“: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>.",
       ],
       strom: [
-        "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Erledigt oder ignoriert zählt nicht mehr mit.",
+        "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Abgeschlossene (erledigt, nichts zu tun, nein, ignoriert) und zurückgestellte zählen nicht mit.",
         "Verträge mit Lieferant, Tarif, Arbeits- und Grundpreis, Bonus, Preisgarantie, Kündigungsfrist und letztem Kündigungstag; Lieferanten im Zeitverlauf und Preisstufen aus den Rechnungen.",
         "Verbrauch und Kosten je Kalenderjahr: Rechnungen werden nach Verbrauch aufgeteilt, Lücken mit dem Preis des jeweiligen Tages geschätzt. Dazu Prognose, <b>Abschlag-Check</b> und die erwartete Schlussrechnung des alten Lieferanten.",
         "„Fest oder dynamisch?“ rechnet deinen Stundenverbrauch mit Börsenpreisen nach; „Angebot prüfen“ vergleicht ein Angebot mit dem jetzigen Tarif.",
@@ -2903,13 +2937,13 @@ class PebsStromWasserKarte extends HTMLElement {
         "<b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> unter dem aktuellen Vertrag, der Prognose (mit Abschlag-Check), jeder Schlussrechnung, „Fest oder dynamisch?“ und jedem Hinweis – z. B. „Lohnt sich ein Wechsel?“ an Claude.",
       ],
       energie: [
-        "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Erledigt oder ignoriert zählt nicht mehr mit.",
+        "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Abgeschlossene (erledigt, nichts zu tun, nein, ignoriert) und zurückgestellte zählen nicht mit.",
         "Woher der Strom kommt (Netz oder PV), Autarkie, Eigenverbrauch und was er spart, Einspeisung mit Vergütung und Ende der EEG-Förderung.",
         "Wärmepumpe je Monat mit Arbeitszahl, Heizkosten Gas gegen Wärmepumpe je Heizperiode und der Strom der Wallbox.",
         "Unter jedem Hinweis: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>.",
       ],
       wasser: [
-        "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Erledigt oder ignoriert zählt nicht mehr mit.",
+        "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Abgeschlossene (erledigt, nichts zu tun, nein, ignoriert) und zurückgestellte zählen nicht mit.",
         "Abrechnungen, Verbrauch je Person und Tag, Preis je m³ und wofür die Rechnung bezahlt wird: Trinkwasser, Schmutzwasser, Grundgebühr, Niederschlagswasser.",
         "Abschlag-Check, Kosten laut Konto und ein Rechner, ob sich ein Gartenwasserzähler lohnt.",
         "Fehlende Abrechnungen nachtragen und den Wasserzähler ablesen geht unten von Hand.",
@@ -2940,7 +2974,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "Unten lässt sich ein Stand eintragen, auch mit älterem Datum. Bei einem Zählerwechsel den Endstand des alten mit seiner Nummer und den Anfangsstand des neuen eintragen.",
       ],
       abgaben: [
-        "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Erledigt oder ignoriert zählt nicht mehr mit.",
+        "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Abgeschlossene (erledigt, nichts zu tun, nein, ignoriert) und zurückgestellte zählen nicht mit.",
         "Grundsteuer je Objekt mit Raten und Fälligkeiten – die echten Abbuchungen laut Konto gehen vor der Vorschau-Mail. Ein Objekt lässt sich eintragen, umbenennen oder einer Abbuchung zuordnen.",
         "Erklärung und Rechner für das baden-württembergische Modell, dazu Abfall, Rundfunkbeitrag und Abbuchungen rund ums Haus.",
         "<b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> unter jeder Grundsteuer (je Objekt) und jedem Hinweis.",
@@ -2982,6 +3016,8 @@ class PebsStromWasserKarte extends HTMLElement {
     const root = this.shadowRoot;
     root.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { this._tab = b.dataset.tab; this._render(); }));
     root.querySelectorAll("[data-aktion]").forEach((b) => b.addEventListener("click", (ev) => this._aktion(b, ev)));
+    root.querySelectorAll("select.st-wahl[data-hinweis]").forEach((el) => el.addEventListener("change", () => this._hStatusWahl(el)));
+    root.querySelector('input[name="h-spaeter-datum"]')?.addEventListener("change", (ev) => { if (this._hSpaeter) this._hSpaeter.tag = ev.target.value; });
     root.querySelectorAll("form[data-form]").forEach((f) => f.addEventListener("submit", (ev) => { ev.preventDefault(); this._formular(f, ev.submitter); }));
     root.querySelectorAll("[data-rechner]").forEach((f) => {
       const neu = () => this._rechnen(f);
@@ -3007,6 +3043,7 @@ class PebsStromWasserKarte extends HTMLElement {
 
   async _aktion(el) {
     const a = el.dataset.aktion;
+    if (a && a.startsWith("h-")) return this._hAktion(a, el);
     if (a === "aktualisieren") {
       // Animierter Knopf: ⟳ dreht sich, bis Dokumente, Mails und Preise neu geholt sind, danach ✓ bzw. Grund
       return PebsAktualisieren.anbinden(this.shadowRoot).aktualisieren(el, async () => (await this._dienst("aktualisieren", {})) || this._letzterFehler || false);
@@ -3191,27 +3228,145 @@ class PebsStromWasserKarte extends HTMLElement {
     return `<details class="tabelle"${offen ? " open" : ""}><summary>Tabelle</summary><table><thead><tr>${kopf.map((k, i) => `<th${kl(i)}>${esc(k)}</th>`).join("")}</tr></thead><tbody>${zeilen.map((z) => `<tr>${z.map((x, i) => `<td${kl(i)}>${x}</td>`).join("")}</tr>`).join("")}</tbody></table></details>`;
   }
 
-  // Deine Antwort auf einen Hinweis (Erledigt, Ignoriert, Notiz) – unter jedem Hinweis und unter den Paperless-Befunden
-  _antwortText(h) {
-    const a = h.antwort;
-    return a ? `<div class="antwort"><ha-icon icon="mdi:comment-check-outline"></ha-icon> ${esc({ erledigt: "Erledigt", ignorieren: "Ignoriert", notiz: "Notiz" }[a.art] || a.art)} am ${datum(a.zeit)}${a.notiz ? `: ${esc(a.notiz)}` : ""}</div>` : "";
+  // ------------------------------------------------------------------ Hinweise abhaken (ab 1.26.0) – wie „Zu tun“
+  // im peBs Assistenten: Kreis vor dem Titel, darunter der Stand („wieder da“, „kommt … wieder“, „erledigt am …“,
+  // „… in … am …“ aus einer anderen peBs-Integration) und die Auswahl mit allen Zuständen; „später …“ fragt nach dem
+  // Tag. Gilt unter jedem Hinweis und unter den Paperless-Befunden (gleiche Kennung).
+
+  _hStand(h) {
+    const s = h.antwort || {};
+    return { s, st: s.status || "offen", zu: !!s.zu };
   }
 
+  _hHaken(h) {
+    const { s, st, zu } = this._hStand(h);
+    const ohneTun = zu ? STATUS_OHNE_TUN[st] || "" : "";
+    return `<button class="haken ${zu ? "an" : ""} ${ohneTun ? "ohne-tun" : ""}" data-aktion="h-haken" data-id="${esc(h.id)}" data-wert="${zu ? "offen" : "erledigt"}" data-vorher="${esc(st)}" data-spaeter="${esc(s.spaeter || "")}" title="${zu ? `wieder öffnen (${esc(STATUS_NAME[st] || st)})` : "erledigt"}"><ha-icon icon="${zu ? ohneTun || "mdi:checkbox-marked-circle" : "mdi:checkbox-blank-circle-outline"}"></ha-icon></button>`;
+  }
+
+  // Stand und Auswahl eines Hinweises
+  _antwortText(h) {
+    const { s, st, zu } = this._hStand(h);
+    const vb = s.verbund;
+    const marke = !zu ? "" : vb ? `${STATUS_NAME[st] || st} in ${vb.von_name || vb.von}${vb.zeit ? ` am ${datum(vb.zeit)}` : ""}` : `${STATUS_NAME[st] || st}${s.zeit ? ` am ${datum(s.zeit)}` : ""}${s.von === "claude" ? " · von Claude" : ""}`;
+    return `<div class="chips h-chips">${[
+      s.wieder ? `<span class="chip wieder"><ha-icon icon="mdi:alarm"></ha-icon>wieder da</span>` : "",
+      st === "spaeter" ? `<span class="chip spaeter"><ha-icon icon="mdi:alarm-snooze"></ha-icon>kommt ${esc(tagText(s.spaeter))} wieder</span><button class="link klein-link" data-aktion="h-zurueckholen" data-id="${esc(h.id)}" data-spaeter="${esc(s.spaeter)}">jetzt zurückholen</button>` : "",
+      marke ? `<span class="chip ${st === "erledigt" ? "gut" : ""}">${esc(marke)}</span>` : "",
+      `<select class="st-wahl st-${esc(st)}" data-hinweis="${esc(h.id)}" data-vorher="${esc(st)}" data-spaeter="${esc(s.spaeter || "")}" title="Zustand ändern" aria-label="Zustand von „${esc(h.titel || "")}“">${statusWahl(st, s.spaeter)}</select>`,
+    ].join("")}</div>${s.notiz ? `<div class="antwort"><ha-icon icon="mdi:note-text-outline"></ha-icon> Notiz: ${esc(s.notiz)}</div>` : ""}`;
+  }
+
+  // „Später …“-Formular (nur am gewählten Hinweis) und die Notiz
   _antwortKnoepfe(h) {
     const a = h.antwort;
-    return `<div class="knoepfe klein">
-      ${!a || a.art === "notiz" ? `<button class="knopf flach" data-aktion="antwort" data-hinweis="${esc(h.id)}" data-antwort="erledigt">Erledigt</button><button class="knopf flach" data-aktion="antwort" data-hinweis="${esc(h.id)}" data-antwort="ignorieren">Ignorieren</button>` : `<button class="knopf flach" data-aktion="antwort" data-hinweis="${esc(h.id)}" data-antwort="zuruecksetzen">Zurücksetzen</button>`}
+    return `${this._hSpaeter?.id === h.id ? this._hSpaeterHtml(h.id) : ""}<div class="knoepfe klein">
       <details class="notiz"><summary>Notiz</summary><textarea data-notiz="${esc(h.id)}" rows="2">${esc(a?.notiz || "")}</textarea><button class="knopf flach" data-aktion="antwort" data-hinweis="${esc(h.id)}" data-antwort="notiz">Notiz speichern</button></details></div>`;
   }
 
   _hinweis(h, kompakt = false) {
-    const antwortText = this._antwortText(h);
+    const { st, zu } = this._hStand(h);
+    const ohneTun = zu ? STATUS_OHNE_TUN[st] || "" : "";
+    const antwortText = kompakt ? "" : this._antwortText(h);
     const knoepfe = kompakt ? "" : this._antwortKnoepfe(h);
     const beispiele = !kompakt && h.beispiele?.length ? `<div class="klein">${h.beispiele.slice(0, 5).map((b) => (b.url ? `<a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.titel)}</a>` : esc(b.titel))).join(" · ")}</div>` : "";
-    return `<div class="befund ${h.offen ? "" : "erledigt"}" data-hinweis-id="${esc(h.id)}">
-      <div class="b-kopf">${this._schwere(h.schwere)}<ha-icon class="bereich" icon="${BEREICH_ICON[h.bereich] || "mdi:circle-small"}"></ha-icon><b>${esc(h.titel)}</b></div>
+    return `<div class="befund ${zu ? "erledigt" : ""} ${ohneTun ? "ohne-tun" : ""} ${st === "spaeter" ? "zurueck" : ""}" data-hinweis-id="${esc(h.id)}" data-anker="hinweis:${esc(h.id)}">
+      <div class="b-kopf">${this._hHaken(h)}${this._schwere(h.schwere)}<ha-icon class="bereich" icon="${BEREICH_ICON[h.bereich] || "mdi:circle-small"}"></ha-icon><b>${esc(h.titel)}</b></div>
       <div class="b-zahlen">${h.ersparnis ? `<span class="spar">bis ${eur0(h.ersparnis)}/Jahr</span>` : ""}${h.betrag ? `<span class="spar">${eur0(h.betrag)}</span>` : ""}${h.frist ? `<span class="frist">Frist ${datum(h.frist)}${tageBis(h.frist) >= 0 ? ` (in ${tageBis(h.frist)} Tagen)` : " (vorbei)"}</span>` : ""}${h.erstmals ? `<span class="seit">seit ${datum(h.erstmals)}</span>` : ""}</div>
       ${kompakt ? "" : `<p>${esc(h.text)}</p>`}${beispiele}${kompakt ? "" : this._quellen(h.quellen)}${antwortText}${kompakt ? "" : this._hinweisWg(h) + this._verbundHinweis(h)}${knoepfe}</div>`;
+  }
+
+  // Zugeklappter Bereich als Balken – offen mit „… zuklappen“ auch am Ende (wie im peBs Assistenten); die Zahl ist
+  // grau, sie zählt nicht mit
+  _hBereichHtml(key, titel, liste, icon) {
+    if (!liste.length) return "";
+    this._hBereich = this._hBereich || new Set();
+    const auf = this._hBereich.has(key);
+    const oben = `<button class="aufklapp bereich" data-aktion="h-bereich" data-wert="${esc(key)}" data-anker="h-bereich:${esc(key)}" aria-expanded="${auf}"><ha-icon icon="${icon}"></ha-icon><span class="ek-text">${titel} <span class="g-zahl grau">${liste.length}</span></span><span class="ek-schalter">${auf ? "zuklappen" : "aufklappen"}<ha-icon icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></span></button>`;
+    if (!auf) return oben;
+    return `${oben}${liste.map((h) => this._hinweis(h)).join("")}<button class="aufklapp fuss-knopf" data-aktion="h-bereich" data-wert="${esc(key)}"><span>„${titel}“ zuklappen</span><ha-icon icon="mdi:chevron-up"></ha-icon></button>`;
+  }
+
+  /* Wann soll der Hinweis wiederkommen? Ein Tipp auf einen Tag stellt ihn zurück, ein eigener Tag mit „Übernehmen“. */
+  _hSpaeterHtml(hid) {
+    const knopf = ([text, tag]) => { const t = tag(); return `<button class="knopf flach" data-aktion="h-spaeter-setzen" data-id="${esc(hid)}" data-wert="${t}">${text} <small>${esc(tagText(t))}</small></button>`; };
+    return `<div class="spaeter-form" data-anker="h-spaeter:${esc(hid)}">
+      <div class="klein"><ha-icon icon="mdi:alarm-snooze"></ha-icon>Wann soll der Hinweis wiederkommen? Bis dahin steht er zugeklappt unter „Zurückgestellt“, ab dem Tag wieder oben – mit „wieder da“.</div>
+      <div class="knoepfe klein">${SPAETER_WAHL.map(knopf).join("")}</div>
+      <div class="sf-zeile"><input type="date" name="h-spaeter-datum" min="${tagPlus(1)}" max="${tagPlus(730)}" value="${esc(this._hSpaeter?.tag || "")}" aria-label="Eigener Tag">
+        <button class="knopf flach" data-aktion="h-spaeter-datum" data-id="${esc(hid)}">Übernehmen</button>
+        <button class="knopf flach" data-aktion="h-spaeter-abbrechen">Abbrechen</button></div>
+    </div>`;
+  }
+
+  async _hAntwort(id, status, spaeter = "", zurueck = null) {
+    let r;
+    try {
+      r = (await this._hass.callWS({ type: "call_service", domain: DOMAIN, service: "hinweis_beantworten", service_data: { hinweis_id: id, antwort: status, ...(spaeter ? { spaeter } : {}) }, return_response: true }))?.response;
+    } catch (err) {
+      this._meldung(`Fehler: ${err?.message || err}`);
+      return;
+    }
+    if (r?.ok === false) { this._meldung(r.fehler || "Nicht gespeichert."); return; }
+    this._hSpaeter = null;
+    PebsVerbund.vergessen(); // die Zentrale erledigt dasselbe in den anderen Integrationen
+    await this._laden();
+    const v = zurueck || r?.vorher || { status: "offen", spaeter: "" };
+    this._hZurueck = { id, status: v.status === "spaeter" && v.spaeter ? "spaeter" : v.status || "offen", spaeter: v.status === "spaeter" ? v.spaeter || "" : "" };
+    this._hZurueck.text = this._hZurueck.status === "spaeter" ? `Wieder zurückgestellt – kommt ${tagText(this._hZurueck.spaeter)} wieder.` : `Wieder „${STATUS_NAME[this._hZurueck.status] || this._hZurueck.status}“.`;
+    this._meldung(r?.text || "Gespeichert.", { aktion: "h-zurueck", text: "Rückgängig" });
+  }
+
+  async _hStatusWahl(el) {
+    const id = el.dataset.hinweis;
+    const vorher = el.dataset.vorher || "offen";
+    const neu = el.value;
+    el.blur();
+    const zurueck = { status: vorher, spaeter: el.dataset.spaeter || "" };
+    if (neu === "spaeter") { // erst den Tag wählen – ein Tipp darauf stellt zurück
+      el.value = vorher;
+      this._hSpaeter = { id, tag: "", vorher: zurueck };
+      this._render();
+      PebsPosition.zeigen(this.shadowRoot.querySelector(`[data-anker="h-spaeter:${CSS.escape(id)}"]`), { ganz: true });
+      return;
+    }
+    if (neu === vorher) return;
+    await this._hAntwort(id, neu, "", zurueck);
+  }
+
+  async _hAktion(a, el) {
+    const id = el.dataset.id;
+    if (a === "h-haken") { await this._hAntwort(id, el.dataset.wert, "", { status: el.dataset.vorher || "offen", spaeter: el.dataset.spaeter || "" }); return; }
+    if (a === "h-zurueckholen") { await this._hAntwort(id, "offen", "", { status: "spaeter", spaeter: el.dataset.spaeter || "" }); return; }
+    if (a === "h-spaeter-setzen") { await this._hAntwort(id, "spaeter", el.dataset.wert, this._hSpaeter?.vorher); return; }
+    if (a === "h-spaeter-datum") {
+      const tag = this.shadowRoot.querySelector('input[name="h-spaeter-datum"]')?.value || this._hSpaeter?.tag || "";
+      if (!tag || tag < tagPlus(1)) { this._meldung("Bitte einen Tag ab morgen wählen."); return; }
+      await this._hAntwort(id, "spaeter", tag, this._hSpaeter?.vorher);
+      return;
+    }
+    if (a === "h-spaeter-abbrechen") { this._hSpaeter = null; this._render(); return; }
+    if (a === "h-zurueck") {
+      const z = this._hZurueck;
+      if (!z) return;
+      this._hZurueck = null;
+      try {
+        const r = (await this._hass.callWS({ type: "call_service", domain: DOMAIN, service: "hinweis_beantworten", service_data: { hinweis_id: z.id, antwort: z.status, ...(z.status === "spaeter" ? { spaeter: z.spaeter } : {}) }, return_response: true }))?.response;
+        PebsVerbund.vergessen();
+        await this._laden();
+        this._meldung(r?.ok === false ? r.fehler || "Nicht zurückgesetzt." : z.text);
+      } catch (err) {
+        this._meldung(`Fehler: ${err?.message || err}`);
+      }
+      return;
+    }
+    if (a === "h-bereich") {
+      const k = el.dataset.wert;
+      this._hBereich = this._hBereich || new Set();
+      if (this._hBereich.has(k)) this._hBereich.delete(k); else this._hBereich.add(k);
+      this._render();
+      PebsPosition.zeigen(this.shadowRoot.querySelector(`[data-anker="h-bereich:${CSS.escape(k)}"]`));
+    }
   }
 
   // ------------------------------------------------------------------ Weitergeben: Kopieren, Teilen, Als Aufgabe, Claude fragen
@@ -3233,7 +3388,8 @@ class PebsStromWasserKarte extends HTMLElement {
   _hinweisWg(h) {
     const zahlen = [h.ersparnis ? `bis ${eur0(h.ersparnis)}/Jahr` : "", h.betrag ? eur0(h.betrag) : "", h.frist ? `Frist ${datum(h.frist)}` : "", h.erstmals ? `seit ${datum(h.erstmals)}` : ""].filter(Boolean).join(" · ");
     const a = h.antwort;
-    const antwort = a ? `Deine Antwort: ${{ erledigt: "Erledigt", ignorieren: "Ignoriert", notiz: "Notiz" }[a.art] || a.art} am ${datum(a.zeit)}${a.notiz ? ` – ${a.notiz}` : ""}` : "";
+    const st = a?.status || "offen";
+    const antwort = a && (st !== "offen" || a.notiz) ? `Deine Antwort: ${st === "spaeter" ? `später – ab ${datum(a.spaeter)}` : STATUS_NAME[st] || st}${a.zeit ? ` am ${datum(a.zeit)}` : ""}${a.notiz ? ` – ${a.notiz}` : ""}` : "";
     const beispiele = (h.beispiele || []).slice(0, 5).map((b) => `• ${b.titel}${b.url ? `: ${b.url}` : ""}`);
     const text = [zahlen, h.text, beispiele.length ? `Beispiele:\n${beispiele.join("\n")}` : "", this._quellenZeilen(h.quellen), antwort].filter(Boolean).join("\n\n");
     return PebsWeitergeben.knoepfe(this, { id: `hinweis:${h.id}`, titel: `${{ hoch: "Wichtig", mittel: "Prüfen", info: "Hinweis" }[h.schwere] || "Hinweis"}: ${h.titel}`, aufgabe: h.titel, text, quelle: HERKUNFT, tags: ["Haus"] });
@@ -3273,9 +3429,11 @@ class PebsStromWasserKarte extends HTMLElement {
   _hinweise(bereich) {
     const hs = (this._d.hinweise || []).filter((h) => h.bereich === bereich);
     if (!hs.length) return "";
-    const zu = hs.filter((h) => !h.offen);
+    // ab 1.26.0: zurückgestellte und abgeschlossene zugeklappt darunter (wie „Zu tun“ im peBs Assistenten)
+    const spaeter = hs.filter((h) => !h.offen && h.antwort?.status === "spaeter");
+    const zu = hs.filter((h) => !h.offen && h.antwort?.status !== "spaeter");
     const gruppen = this._hinweisGruppen(bereich).map(([k, t, liste]) => `<section class="gruppe" style="--f:${STATUS_FARBE[k]}" data-gruppe="${k}"><h3><ha-icon icon="${SCHWERE_ICON[k]}"></ha-icon><span>${t}</span>${this._zahl(liste.length)}</h3>${liste.map((h) => this._hinweis(h)).join("")}</section>`).join("");
-    return `${gruppen || "<h3>Hinweise</h3>"}${zu.length ? `<details><summary>${zu.length} erledigt oder ignoriert</summary>${zu.map((h) => this._hinweis(h)).join("")}</details>` : ""}`;
+    return `${gruppen || "<h3>Hinweise</h3>"}${this._hBereichHtml(`spaeter:${bereich}`, "Zurückgestellt", spaeter, "mdi:alarm-snooze")}${this._hBereichHtml(`erledigt:${bereich}`, "Erledigt", zu, "mdi:check-all")}`;
   }
 
   // ------------------------------------------------------------------ Diagramme (SVG)
@@ -4008,12 +4166,13 @@ class PebsStromWasserKarte extends HTMLElement {
     if (mm.length) teil += `<h3>Neu abgelegt je Monat</h3>${this._saeulen({ labels: mm.map((m) => monat(m.monat)), hoehe: 180, kurz: (x) => fmtZahl(x, 0), lang: (x) => fmtZahl(x, 0), reihen: [{ name: "abgelegt", farbe: this._f("einspeisung"), werte: mm.map((m) => m.anzahl) }] })}`;
     teil += `<div class="zwei"><div><h4>Häufigste Typen</h4>${this._balkenH((o.je_typ || []).slice(0, 8).map((x) => ({ name: x.name, wert: x.anzahl, farbe: x.name === "ohne Typ" ? STATUS_FARBE.info : this._f("wp") })), { kurz: (x) => fmtZahl(x, 0), breiteName: 140, halb: true })}</div>
       <div><h4>Häufigste Korrespondenten</h4>${this._balkenH((o.je_korrespondent || []).slice(0, 8).map((x) => ({ name: x.name, wert: x.anzahl, farbe: x.name === "ohne Korrespondent" ? STATUS_FARBE.info : this._f("gas") })), { kurz: (x) => fmtZahl(x, 0), breiteName: 140, halb: true })}</div></div>`;
-    // Wichtige Befunde sind zugleich Hinweise (gleiche Kennung): Erledigt, Ignorieren und Notiz direkt am Befund (ab 1.11.0)
+    // Wichtige Befunde sind zugleich Hinweise (gleiche Kennung): abhaken wie „Zu tun“ (ab 1.26.0, vorher Erledigt und
+    // Ignorieren) und Notiz direkt am Befund (ab 1.11.0)
     const hinweise = new Map((this._d.hinweise || []).filter((h) => h.bereich === "ordnung").map((h) => [h.id, h]));
     // Gerade zusammengeführt (ab 1.12.3): bleibt stehen, auch wenn der Befund danach verschwindet
     const fertig = (this._zfFertig || []).slice(0, 5);
     const meldungen = (this._plMeldungen || []).slice(0, 5);
-    teil += `<h3>Was sich aufräumen lässt</h3>${this._plLeiste(o)}${fertig.length ? `<div class="hinweis">${fertig.map((t) => esc(t)).join("<br>")}</div>` : ""}${meldungen.length ? `<div class="hinweis">${meldungen.map((t) => esc(t)).join("<br>")}</div>` : ""}${(o.befunde || []).map((b) => { const h = hinweise.get(b.id); return `<div class="befund${h && !h.offen ? " erledigt" : ""}" data-key="${esc(b.id)}"><div class="b-kopf">${this._schwere(b.schwere)}<b>${esc(b.titel)}</b><span class="chip">${b.anzahl}</span>${b.ausgenommen ? `<span class="klein">· ${b.ausgenommen} bewusst so gelassen</span>` : ""}</div><p>${esc(b.text)}</p>
+    teil += `<h3>Was sich aufräumen lässt</h3>${this._plLeiste(o)}${fertig.length ? `<div class="hinweis">${fertig.map((t) => esc(t)).join("<br>")}</div>` : ""}${meldungen.length ? `<div class="hinweis">${meldungen.map((t) => esc(t)).join("<br>")}</div>` : ""}${(o.befunde || []).map((b) => { const h = hinweise.get(b.id); return `<div class="befund${h && h.antwort?.zu ? " erledigt" : ""}${h && h.antwort?.status === "spaeter" ? " zurueck" : ""}" data-key="${esc(b.id)}"><div class="b-kopf">${h ? this._hHaken(h) : ""}${this._schwere(b.schwere)}<b>${esc(b.titel)}</b><span class="chip">${b.anzahl}</span>${b.ausgenommen ? `<span class="klein">· ${b.ausgenommen} bewusst so gelassen</span>` : ""}</div><p>${esc(b.text)}</p>
         ${this._plHandOffen(b) ? "" : this._befundDoks(b)}
         ${(b.gruppen || []).length ? `<ul class="klein gruppen">${b.gruppen.map((g, i) => this._gruppe(b, g, i)).join("")}</ul>` : ""}
         ${(b.eintraege || []).length ? this._plLeer(b) : (b.namen || []).length ? `<div class="klein">${b.namen.map(esc).join(", ")}</div>` : ""}${b.aktion ? this._plKnopf(b) : ""}${this._plHandPanel(b)}${this._plPanel(b)}${h ? this._antwortText(h) : ""}${this._bereichWg(`ordnung:${b.titel}`, `Paperless aufräumen: ${b.titel}`, ".befund")}${h ? this._antwortKnoepfe(h) : ""}</div>`; }).join("") || `<div class="leer klein">Alles ordentlich.</div>`}${this._plErledigt(o)}${this._plVerwaltet(o)}
@@ -4831,7 +4990,41 @@ class PebsStromWasserKarte extends HTMLElement {
       .tab.an { background: color-mix(in srgb, var(--akzent) 14%, transparent); color: var(--akzent); font-weight: 600; }
       .tab ha-icon { --mdc-icon-size: 18px; }
       .inhalt { padding-top: 8px; }
-      .meldung { background: color-mix(in srgb, var(--akzent) 12%, transparent); padding: 6px 10px; border-radius: 8px; margin-top: 8px; font-size: 13px; }
+      .meldung { background: color-mix(in srgb, var(--akzent) 12%, var(--flaeche)); padding: 6px 10px; border-radius: 8px; margin-top: 8px; font-size: 13px; position: sticky; top: 8px; z-index: 3; }
+      .link { border: 0; background: none; color: var(--akzent); cursor: pointer; padding: 0; font: inherit; font-size: inherit; text-align: left; }
+      .meldung-knopf { font-size: 13px; font-weight: 600; margin-left: 6px; text-decoration: underline; text-underline-offset: 2px; vertical-align: baseline; }
+      .meldung-knopf ha-icon { --mdc-icon-size: 15px; vertical-align: -2px; margin-right: 2px; }
+      /* Hinweise abhaken (ab 1.26.0) – wie „Zu tun“ im peBs Assistenten */
+      .b-kopf > .haken { flex: none; border: 0; background: none; cursor: pointer; padding: 0; color: var(--ink2); line-height: 0; }
+      .haken ha-icon { --mdc-icon-size: 22px; } .haken.an { color: ${STATUS_FARBE.gut}; } .haken.an.ohne-tun { color: var(--ink2); }
+      .befund.erledigt:not(.ohne-tun) .b-kopf b { text-decoration: line-through; } .befund.ohne-tun .b-kopf b { font-style: italic; }
+      .befund.zurueck { border-style: dashed; opacity: .8; }
+      .h-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0 2px; }
+      .h-chips .chip { display: inline-flex; align-items: center; gap: 3px; } .h-chips .chip ha-icon { --mdc-icon-size: 13px; }
+      .chip.gut { color: ${STATUS_FARBE.gut}; border-color: color-mix(in srgb, ${STATUS_FARBE.gut} 50%, transparent); }
+      .chip.spaeter { color: var(--akzent); border-color: color-mix(in srgb, var(--akzent) 50%, transparent); }
+      .chip.wieder { background: var(--akzent); color: var(--text-primary-color, #fff); border-color: var(--akzent); font-weight: 600; }
+      .klein-link { font-size: 11px; text-decoration: underline; }
+      .st-wahl { border: 1px solid var(--rand); border-radius: 10px; background: transparent; color: var(--ink2); font: inherit; font-size: 11px; padding: 0 4px; height: 20px; cursor: pointer; }
+      .st-wahl option, .st-wahl optgroup { color: initial; }
+      .st-wahl.st-zu_pruefen { color: ${this._dunkel ? "#f5c542" : "#8a6100"}; border-color: color-mix(in srgb, #f2a600 60%, transparent); font-weight: 600; }
+      .st-wahl.st-zu_klaeren { color: ${this._dunkel ? "#f2a66f" : "#a6501d"}; border-color: color-mix(in srgb, ${STATUS_FARBE.mittel} 60%, transparent); font-weight: 600; }
+      .st-wahl.st-wartet, .st-wahl.st-spaeter { color: var(--akzent); border-color: color-mix(in srgb, var(--akzent) 60%, transparent); font-weight: 600; }
+      .st-wahl.st-erledigt { color: ${STATUS_FARBE.gut}; }
+      .st-wahl.st-hat_sich_erledigt, .st-wahl.st-abgelehnt, .st-wahl.st-ignoriert { color: var(--ink2); font-style: italic; }
+      .spaeter-form { display: grid; gap: 6px; margin: 4px 0 8px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--akzent) 45%, transparent); border-radius: 10px; }
+      .spaeter-form > .klein ha-icon { --mdc-icon-size: 16px; margin-right: 4px; vertical-align: -3px; }
+      .spaeter-form .knopf small { color: inherit; opacity: .85; font-weight: 400; margin-left: 2px; }
+      .sf-zeile { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } .sf-zeile input { width: auto; min-width: 150px; }
+      .aufklapp { border: 0; font: inherit; cursor: pointer; display: flex; align-items: center; }
+      .aufklapp.bereich { width: 100%; box-sizing: border-box; margin: 12px 0 6px; padding: 6px 10px; border-radius: 8px; gap: 8px; background: color-mix(in srgb, var(--ink) ${this._dunkel ? 10 : 6}%, transparent); color: var(--ink2); font-size: 13px; font-weight: 600; text-align: left; }
+      .aufklapp.bereich ha-icon { --mdc-icon-size: 16px; color: var(--ink2); flex: none; }
+      .aufklapp .ek-text { min-width: 0; display: inline-flex; align-items: center; gap: 6px; }
+      .aufklapp .ek-schalter { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 600; color: var(--akzent); white-space: nowrap; }
+      .aufklapp .ek-schalter ha-icon { --mdc-icon-size: 18px; color: var(--akzent); }
+      .aufklapp.fuss-knopf { width: 100%; box-sizing: border-box; justify-content: flex-end; gap: 2px; margin: 8px 0 14px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--ink) ${this._dunkel ? 10 : 6}%, transparent); color: var(--ink2); font-size: 12px; font-weight: 600; }
+      .aufklapp.fuss-knopf ha-icon { --mdc-icon-size: 18px; color: var(--ink2); flex: none; }
+      .g-zahl.grau { background: color-mix(in srgb, var(--ink2) 20%, transparent); color: var(--ink); }
       .fuss { color: var(--ink2); font-size: 11px; padding-top: 10px; text-align: center; }
       h3 { font-size: 15px; margin: 18px 0 6px; } h4 { font-size: 13px; margin: 6px 0 4px; }
       p { font-size: 13px; }

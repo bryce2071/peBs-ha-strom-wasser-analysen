@@ -244,10 +244,14 @@ hinweis_beantworten:
       required: true
       selector:
         select:
-          options: [erledigt, ignorieren, notiz, zuruecksetzen]
+          options: [offen, zu_pruefen, zu_klaeren, wartet, spaeter, erledigt, hat_sich_erledigt, abgelehnt, ignoriert, notiz]
     notiz:
       selector:
         text:
+    spaeter:
+      example: "2027-01-15"
+      selector:
+        date:
 checkliste_setzen:
   fields:
     punkt:

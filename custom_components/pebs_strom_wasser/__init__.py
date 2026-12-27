@@ -88,7 +88,7 @@ SCHEMA_GRUNDSTEUER = vol.Schema({
     vol.Optional("grundsteuerwert"): _ZAHL, vol.Optional("anteil"): _ZAHL, vol.Optional("notiz"): _TEXT,
 })
 SCHEMA_ANTWORT = vol.Schema({vol.Required("hinweis_id"): cv.string, vol.Required("antwort"): vol.In(ANTWORTEN),
-                             vol.Optional("notiz"): cv.string})
+                             vol.Optional("notiz"): cv.string, vol.Optional("spaeter"): cv.string})
 SCHEMA_CHECKLISTE = vol.Schema({vol.Required("punkt"): cv.string, vol.Required("status"): vol.In(CHECKLISTE_STATUS),
                                 vol.Optional("notiz"): cv.string})
 SCHEMA_PROBE = vol.Schema({vol.Required("text"): cv.string, vol.Optional("titel", default=""): cv.string})
@@ -193,7 +193,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def _antwort(call: ServiceCall) -> ServiceResponse:
         return await _uebersicht(hass).async_beantworten(call.data["hinweis_id"], call.data["antwort"],
-                                                        call.data.get("notiz"))
+                                                        call.data.get("notiz"), spaeter=call.data.get("spaeter"))
 
     async def _checkliste(call: ServiceCall) -> ServiceResponse:
         return await _uebersicht(hass).async_checkliste(call.data["punkt"], call.data["status"],
