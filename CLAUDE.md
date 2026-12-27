@@ -163,3 +163,24 @@
   „heute“ oder „vor 5 Min.“. `zeit` ist der letzte gelungene Abruf der Integration; lädt der Knopf nur die Ansicht neu,
   der Zeitpunkt dieses Ladens. Nach dem Aktualisieren muss dort die neue Zeit stehen.
 - `pebsStand` steht direkt hinter `PebsAktualisieren` und ist in allen peBs-Karten gleich.
+
+## Geplant: Wasser-Vorgänge erkennen (Wunsch vom 25.12.2026, noch nichts davon eingebaut)
+
+- Wunsch des Nutzers: Vorgänge am Wasserverbrauch erkennen und als Liste mit Uhrzeit zeigen (Pool befüllt, Baden, Duschen,
+  was sich sonst erkennen lässt; kurzes Händewaschen nicht in die Liste), dazu Liter je Tag und viele Diagramme. Ort: Tab
+  „Wasserzähler“ (`zwasser`), Erklärung eingeklappt.
+- Voraussetzung ist ein Sensor am Wasserzähler – den gibt es in Home Assistant noch nicht. Der Zähler ist mechanisch
+  (nicht digital), Strom und WLAN sind dort vorhanden. Zur Wahl:
+  - induktiver Näherungssensor mit ESP (ESPHome), wenn sich auf dem Zifferblatt ein Metallteil dreht – bevorzugt, weil er
+    Beginn, Dauer und Durchfluss fast sofort liefert;
+  - sonst ESP32-Kamera (AI-on-the-edge), etwa jede Minute ein Bild – für kurzes Duschen ungenauer.
+  Entschieden wird das am Foto des jetzigen Zählers. Der Zähler wurde getauscht, ältere Fotos zeigen den alten.
+- Einbindung: Wassersensor (m³ oder L, `total_increasing`) ins Energie-Dashboard; Quellen vom Typ `water` liest
+  `koordinator` schon mit, `zaehler.py` hat dann gemessene Tage.
+- Erkennung (Vorschlag): Pool = sehr große Menge, über Stunden gleichmäßig. Baden/Duschen = Menge und Dauer, dazu fällt
+  gleichzeitig die Temperatur im Warmwasserspeicher (`sensor.wp_actual_temperature_water`), ohne dass die Wärmepumpe
+  gerade Warmwasser macht (`binary_sensor.wp_is_heating_boiler`). Garten und Geräte nur teilweise. Falsch Erkanntes muss
+  sich in der Liste ändern lassen.
+- Geprüft am 25.12.2026: Nur aus der Speichertemperatur sind große Entnahmen klar zu sehen (über 10 K in rund einer halben
+  Stunde), Bad und mehrere Duschen nacheinander aber nicht zu trennen, Liter und Kaltwasser gar nicht. Eine Liste „Viel
+  Warmwasser“ daraus wäre vorab möglich; angeboten, nicht beauftragt.
