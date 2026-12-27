@@ -279,7 +279,12 @@
   - induktiver Näherungssensor mit ESP (ESPHome), wenn sich auf dem Zifferblatt ein Metallteil dreht – bevorzugt, weil er
     Beginn, Dauer und Durchfluss fast sofort liefert;
   - sonst ESP32-Kamera (AI-on-the-edge), etwa jede Minute ein Bild – für kurzes Duschen ungenauer.
-  Entschieden wird das am Foto des jetzigen Zählers. Der Zähler wurde getauscht, ältere Fotos zeigen den alten.
+  Foto des jetzigen Zählers gesehen am 27.12.2026: Wehrle MNK-OPV (Mehrstrahl-Nassläufer, Baujahr 2025, Q3 = 4), fünf
+  Rollen (ganze m³) und vier rote Kunststoffzeiger ×0,1 bis ×0,0001; der letzte dreht sich einmal je Liter. Kein
+  sichtbares Metallteil, der induktive Sensor scheidet also aus. Übrig: ESP32-Kamera (Empfehlung an den Nutzer; Rollen und Zeiger
+  zusammen ergeben Zehntelliter, eine Ablesung etwa alle 2–3 Minuten) oder das Impulsmodul IMN-02 für MNK (10 Liter je
+  Impuls, S0, ESP dazu nötig) – laut Wehrle nur für vorausgerüstete Zähler mit transparentem Fixierring und
+  Abtastzeiger AMR, vorher klären. Noch nichts gekauft. Der Zähler wurde getauscht, ältere Fotos zeigen den alten.
 - Einbindung: Wassersensor (m³ oder L, `total_increasing`) ins Energie-Dashboard; Quellen vom Typ `water` liest
   `koordinator` schon mit, `zaehler.py` hat dann gemessene Tage.
 - Erkennung (Vorschlag): Pool = sehr große Menge, über Stunden gleichmäßig. Baden/Duschen = Menge und Dauer, dazu fällt
