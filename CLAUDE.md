@@ -167,7 +167,7 @@
   „peBs Menü-Zahlen“ (ab 2.0.3, `bereiche: true`) alle `.g-zahl` der Karte grau.
   Die Klasse nicht `.zahl` nennen – das färbt „peBs Menü-Zahlen“ grau.
 
-## Fragen an Claude als orange Zahl (ab 1.27.0, Regel für alle peBs-Karten mit „Claude fragen“)
+## Fragen an Claude als orange Zahl (ab 1.28.0, Regel für alle peBs-Karten mit „Claude fragen“)
 
 - Wunsch des Nutzers (27.12.2026): Alles, was er in Home Assistant in ein Claude-Feld eingibt, bekommt eine orange Zahl
   und zählt in jedem Bereich mit, wo das geht – vom Absenden, bis die Antwort gesehen ist.
