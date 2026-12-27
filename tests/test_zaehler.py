@@ -159,6 +159,37 @@ def test_wasser_wechsel_ohne_einbautag():
     assert e["prognose"]["zwoelf"]["menge"] == pytest.approx(200, rel=0.05)
 
 
+def test_wasser_wechsel_bleibt_mit_weiteren_ablesungen():
+    st = [stand("2022-12-31", 500, nr="A"), stand("2023-12-31", 700, nr="A"), stand("2026-12-10", 300, "kunde", nr="B")]
+    eine = zaehler.auswerten("wasser", st, HEUTE.isoformat())
+    zwei = zaehler.auswerten("wasser", [*st, stand("2026-12-15", 303, quelle="hand", nr="B")], HEUTE.isoformat())
+    assert zwei["wechsel"] == eine["wechsel"]
+    assert [j["jahr"] for j in zwei["jahre"]] == [2023, 2024, 2025, 2026]
+    assert [j["menge"] for j in zwei["jahre"]][:3] == [j["menge"] for j in eine["jahre"]][:3]
+
+
+def test_kein_geschaetzter_wechsel_wenn_eingetragen_oder_abgerechnet():
+    alt = [stand("2023-12-31", 500, nr="A"), stand("2024-12-31", 700, nr="A")]
+    genau = [*alt, stand("2024-12-31", 0, quelle="hand", nr="B"), stand("2025-12-31", 200, nr="B")]
+    assert zaehler.auswerten("wasser", genau, HEUTE.isoformat())["wechsel"] is None
+    luecke = [*alt, stand("2025-12-31", 190, nr="B"), stand("2026-12-10", 380, nr="B")]
+    z = [{"von": "2025-01-01", "bis": "2025-12-31", "menge": 210}]
+    e = zaehler.auswerten("wasser", luecke, HEUTE.isoformat(), zeitraeume=z)
+    assert e["wechsel"] is None
+    assert next(j for j in e["jahre"] if j["jahr"] == 2025)["menge"] == pytest.approx(210, abs=0.5)
+
+
+def test_verdeckte_nummer_mit_spaeterem_vollen_stand():
+    bs = [beleg(WASSER_SPALTEN, 1), beleg(WASSER_BESTAETIGUNG, 2)]
+    hand = [{"id": "a", "sparte": "wasser", "datum": "2026-12-22", "stand": 252, "zaehler": "123478"}]
+    w = strom.zaehlerstaende(bs, hand, None, "m³", "wasser")
+    neu = [z for z in w if z["datum"] >= "2026-01-01"]
+    assert [(z["stand"], z["zaehler"]) for z in neu] == [(250.0, "123478"), (252.0, "123478")]
+    fremd = [{**hand[0], "zaehler": "123499"}]
+    neu = [z for z in strom.zaehlerstaende(bs, fremd, None, "m³", "wasser") if z["datum"] >= "2026-01-01"]
+    assert len({z["zaehler"] for z in neu}) == 2
+
+
 def test_ohne_staende_und_nur_einer():
     assert "prognose" not in zaehler.auswerten("wasser", [], HEUTE.isoformat())
     assert zaehler.auswerten("wasser", [stand("2026-12-01", 5)], HEUTE.isoformat())["stand"] == 5

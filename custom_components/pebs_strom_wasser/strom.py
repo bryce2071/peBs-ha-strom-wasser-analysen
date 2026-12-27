@@ -128,6 +128,16 @@ def zaehlerstaende(belege: list[dict[str, Any]], hand: list[dict[str, Any]], ha:
             if letzter["stand"] <= z["stand"] and (z["stand"] - letzter["stand"]) / tage_ < 150:
                 if passend is None or letzter["datum"] > passend[1]:
                     passend = (nr, letzter["datum"])
+        if passend is None and muster:  # volle Nummer erst bei einem späteren Stand bekannt (ab 1.28.1)
+            for nr, r in reihen.items():
+                if nr == "ohne_nummer" or not muster.fullmatch(nr):
+                    continue
+                spaeter = next((x for x in r if x["datum"] > z["datum"]), None)
+                if spaeter and spaeter["stand"] >= z["stand"]:
+                    tage_ = max(1, (d(spaeter["datum"]) - d(z["datum"])).days)
+                    if (spaeter["stand"] - z["stand"]) / tage_ < 150:
+                        passend = (nr, spaeter["datum"])
+                        break
         nr = passend[0] if passend else "ohne_nummer"
         z["zaehler"] = nr
         reihen.setdefault(nr, []).append(z)

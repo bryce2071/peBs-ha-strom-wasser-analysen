@@ -73,7 +73,10 @@
   `strom._maske` dem vollen Zähler zu. Fehlt der Endstand einer Einspeiseabrechnung, rechnet `_einspeise_staende` ihn aus.
 - Zählerfotos liest die Integration nicht selbst: einmalig über `pebs_assistent.werte_lesen` lesen lassen und mit
   `zaehlerstand_eintragen` eintragen, Herkunft und Unsicheres ins Feld `notiz`.
-- Neuer Zähler mit nur einer Ablesung: `wechsel_annehmen` schätzt den Einbautag (Start bei 0), die Karte sagt das dazu,
+- Einbautag unbekannt: `wechsel_annehmen` schätzt ihn aus der ersten Ablesung des neuen Zählers (Start bei 0) – ab 1.28.1
+  auch, wenn weitere folgen; dann aber nur, wenn die Lücke seit dem alten Zähler nicht schon zur Hälfte durch Rechnungen
+  oder Vergleichszähler gefüllt ist. Verdeckte Nummern („****78“) ordnet `strom.zaehlerstaende` ab 1.28.1 auch einem
+  Zähler zu, dessen volle Nummer erst bei einem späteren Stand vorkommt. Die Karte sagt die Schätzung dazu,
   bis Endstand alt und Anfangsstand neu eingetragen sind. Karte: Tabs `z180`, `z280`, `zwasser`, Texte und Farben in
   `ZAEHLER`, Diagramme `_standVorschau`, `_saeulenSpanne`, `_tageskarte`; Vergleiche mit dem Vorjahr nur bei echten
   Tageswerten. Tests: `tests/test_zaehler.py`.
@@ -326,10 +329,3 @@
   `async_beantworten`). Die Karte zeigt „erledigt · von Claude“ schon seit 1.26.0 (`s.von`).
 - Karte: `_hinweisWg` gibt nicht abgeschlossenen Hinweisen `erledigen` mit; Hilfe im Satz `weitergeben(…)` unter „Wichtig
   zu wissen“ („Claude hakt mit ab (neu in 1.27)“). Test: `test_claude_hakt_hinweis_ab`.
-- Bekannter Fehler (gefunden 27.12.2026, offen): `strom.zaehlerstaende` ordnet einen Stand mit verdeckter Nummer („****95“)
-  nur einem Zähler zu, der schon **frühere** Stände hat. Kommt die volle Nummer erst später, entstehen zwei Zähler und der
-  Zählerwechsel wird nicht mehr erkannt.
-- Dazu gehörender Fehler (gefunden 27.12.2026, offen): `zaehler.wechsel_annehmen` schätzt den Einbautag nur, solange der
-  neue Zähler genau eine Ablesung hat (`len(reihen[neu]) != 1`). Mit der zweiten fehlen alle Tage zwischen dem letzten
-  Stand des alten und dem ersten des neuen Zählers, also ganze Jahre. Behebung: mit der ersten Ablesung des neuen Zählers
-  schätzen, egal wie viele folgen; Test dazu. Bis dahin keine zweite Ablesung von Hand eintragen.

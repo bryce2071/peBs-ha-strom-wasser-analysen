@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.28.0";
+const VERSION = "1.28.1";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -2977,7 +2977,7 @@ class PebsStromWasserKarte extends HTMLElement {
       "<b>Sachliche Übersicht mit Quellen</b> – keine Rechts-, Steuer- oder Energieberatung. Richtwerte, Tarife und Steuersätze stehen mit Stand und Quelle in der Integration.",
       "Die Zahlen kommen von selbst aus Rechnungen, Verträgen und Bescheiden in Paperless-ngx, Synology Drive und dem Mailpostfach, dazu die Zähler aus dem Energie-Dashboard und – falls vorhanden – der neueste Finanzguru-Export („laut Konto“). „Aktualisieren“ holt Dokumente, Mails und Preise sofort.",
       "Zählerstände aus Home Assistant zählen im Bereich Strom nur als Differenz seit der letzten Ablesung – welchen Zähler Home Assistant misst, spielt also keine Rolle. In den Zähler-Bereichen (1.8.0, 2.8.0, Wasserzähler) gilt der Stand des Sensors selbst, wenn er mit deinen Ablesungen übereinstimmt.",
-      "<b>Zähler-Bereiche (neu in 1.21):</b> „1.8.0 Bezug“, „2.8.0 Einspeisung“ und „Wasserzähler“ zeigen alle Stände, Diagramme und eine Prognose mit mittleren Werten je Monat.",
+      "<b>Zähler-Bereiche (neu in 1.21):</b> „1.8.0 Bezug“, „2.8.0 Einspeisung“ und „Wasserzähler“ zeigen alle Stände, Diagramme und eine Prognose mit mittleren Werten je Monat. Seit 1.28.1 bleibt ein geschätzter Zählerwechsel auch dann erhalten, wenn vom neuen Zähler mehrere Ablesungen da sind – vorher fehlten ab der zweiten die Jahre dazwischen.",
       "Die Integration liest nur – Paperless, Drive und Mails, ohne Markierungen zu ändern – und speichert keine Zugangsdaten.",
       "<b>Erbe &amp; Vorsorge und Paperless-Ordnung (neu in 1.11):</b> Beides hat jetzt eine eigene Karte und einen eigenen Tab – „Erbe &amp; Vorsorge“ im Dashboard Finanzen, „Paperless-Ordnung“ im Dashboard Persönlicher Assistent. Diese Karte zeigt nur noch, was ums Haus geht: Strom, Heizung &amp; PV, Wasser, Grundsteuer &amp; Abgaben und Fristen. „Das Wichtigste jetzt“, die Kachel Sparpotenzial und der Sensor „Offene Hinweise“ zählen nur diese Hinweise; Testament, Vollmachten oder Zugangsdaten in Paperless stehen nur noch in ihrer eigenen Karte. Im Fenster „Karte hinzufügen“ heißen die beiden „peBs Erbe &amp; Vorsorge“ und „peBs Paperless-Ordnung“.",
       `<b>Ordner in Synology Drive (neu in 1.10):</b> Welche Ordner gelesen werden, sagt peBs Ordnerstruktur – Strom &amp; Gas, Heizung &amp; Energie, Nebenkosten &amp; Gemeinde, Kauf &amp; Grundbuch sowie Recht &amp; Vorsorge (für die Karte Erbe &amp; Vorsorge) aus ihrer angelegten Struktur, in allen Bereichen (z. B. „Meine Dateien“ und ein gemeinsamer Ordner). Hat ein Bereich noch keine Struktur (etwa ein gemeinsamer Ordner vor dem Aufräumen), nennt peBs Ordnerstruktur dort die vorhandenen Ordner, die zu diesen Themen passen; Ordner mit unklarem Inhalt bleiben außen vor. Benennst oder verschiebst du dort einen dieser Ordner, liest diese Integration von selbst den neuen. Eigene Ordner aus den Einstellungen kommen dazu; ohne peBs Ordnerstruktur sucht sie wie bisher selbst. Ordner, die es nicht mehr gibt, werden übersprungen und oben als Meldung genannt.${this._driveOrdnerText()}`,

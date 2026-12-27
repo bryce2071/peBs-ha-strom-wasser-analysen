@@ -231,15 +231,22 @@ def tagesreihe(sparte: str, staende: list[dict[str, Any]], sensor_roh: dict[str,
 
 
 def wechsel_annehmen(erg: dict[str, Any], sparte: str) -> dict[str, Any] | None:
-    """Neuer Zähler mit nur einer Ablesung: Einbau bei Stand 0 annehmen und den Tag aus dem Verbrauch davor schätzen."""
+    """Einbautag unbekannt: Beginn bei Stand 0 annehmen, Tag aus dem Verbrauch davor schätzen.
+
+    Es zählt die erste Ablesung des neuen Zählers, egal wie viele folgen (ab 1.28.1).
+    """
     neu, reihen, tage = erg["neu"], erg["reihen"], erg["tage"]
-    if not neu or len(reihen) < 2 or len(reihen[neu]) != 1:
+    if not neu or len(reihen) < 2:
         return None
     ablesung = reihen[neu][0]
     alt = max((r[-1] for nr, r in reihen.items() if nr != neu), key=lambda z: z["tag"])
     if alt["tag"] >= ablesung["tag"] or not tage or not ablesung["stand"]:
         return None
-    bekannt = [w for t, (w, _) in tage.items() if (alt["tag"] - t).days < 730]
+    if len(reihen[neu]) > 1:  # Rechnungen oder Vergleichszähler füllen die Lücke schon: nichts schätzen
+        luecke = (ablesung["tag"] - alt["tag"]).days
+        if 2 * sum(alt["tag"] < t <= ablesung["tag"] for t in tage) >= luecke:
+            return None
+    bekannt = [w for t, (w, _) in tage.items() if (alt["tag"] - t).days < 730 and t <= ablesung["tag"]]
     rate = sum(bekannt) / len(bekannt) if bekannt else 0
     if rate <= 0:
         return None
