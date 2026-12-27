@@ -11,6 +11,12 @@
 - Ohne neue Nummer gibt es kein Release, und der Marketplace in Home Assistant bietet kein Update an; die Action schlägt dann fehl. Tags und Releases nicht von Hand anlegen oder verschieben.
 - In Home Assistant installieren: warten, bis GitHub das Release zeigt (`git ls-remote --tags origin`), dann im Marketplace `update_information` und `download` für dieses Repo, danach Home Assistant neu starten.
 
+## Erklärungen in der Karte
+
+- Jede neue oder geänderte Funktion auch in den zugeklappten Erklärungen der Karte beschreiben – „Wichtig zu wissen“ (`_hilfeAllgemein`) und „So funktioniert's“ des betroffenen Reiters (`_hilfeTab`) – in allen drei Karten aus der Datei –, damit man sie später nachlesen kann. Beim Drucken sind sie ausgeblendet.
+- Auf jeder beteiligten Seite: Nutzt eine Funktion eine andere peBs-Integration (z. B. Aufträge an den peBs Assistenten), auch dort in deren Karte erklären.
+- Baustein `_hilfe(key, titel, punkte, nachsatz)`: `<details class="pebs-hilfe" data-hilfe="…">`, leere Punkte fallen weg; Aufgeklapptes bleibt beim Neuzeichnen offen (`_hilfeOffen`). Eingebaut am 7.12.2026 (1.2.0).
+
 ## Datenschutz
 
 - Das Repo ist öffentlich: keine echten Vertrags-, Kunden- oder Zählernummern, Beträge, Verbräuche, Namen, Adressen oder Dokumenttexte in Code, Tests oder Commits. Tests nutzen erfundene Beispiele (Musterstadt, Musterdorf).
