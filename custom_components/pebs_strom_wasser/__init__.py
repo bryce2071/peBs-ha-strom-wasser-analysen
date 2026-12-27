@@ -26,6 +26,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     ANTWORTEN,
+    DIENST_VERBUND_DOKUMENTE,
     DIENST_VERBUND_EINTRAEGE,
     DIENST_VERBUND_STATUS,
     VERBUND_STATUS,
@@ -181,6 +182,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def _verbund_eintraege(call: ServiceCall) -> ServiceResponse:
         return _uebersicht(hass).verbund_eintraege()
 
+    async def _verbund_dokumente(call: ServiceCall) -> ServiceResponse:
+        return _uebersicht(hass).verbund_dokumente(call.data["bezuege"])
+
     async def _verbund_status(call: ServiceCall) -> ServiceResponse:
         d = call.data
         return await _uebersicht(hass).async_verbund_status(d["id"], d["status"], d.get("von") or "",
@@ -257,6 +261,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     anmelden(DIENST_GRUNDSTEUER, _grundsteuer, SCHEMA_GRUNDSTEUER, optional)
     anmelden(DIENST_ANTWORT, _antwort, SCHEMA_ANTWORT, optional)
     anmelden(DIENST_VERBUND_EINTRAEGE, _verbund_eintraege, vol.Schema({}), SupportsResponse.ONLY)
+    anmelden(DIENST_VERBUND_DOKUMENTE, _verbund_dokumente,
+             vol.Schema({vol.Required("bezuege"): vol.All(cv.ensure_list, [cv.string])}), SupportsResponse.ONLY)
     anmelden(DIENST_VERBUND_STATUS, _verbund_status, vol.Schema({
         vol.Required("id"): cv.string, vol.Required("status"): vol.In(VERBUND_STATUS),
         vol.Optional("von", default=""): cv.string, vol.Optional("von_name"): cv.string,

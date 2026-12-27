@@ -23,3 +23,16 @@ def test_eintraege():
     assert e[1]["link"]["karte"] == "custom:pebs-paperless-ordnung-karte"
     assert e[1]["schluessel"] == verbund.wg_schluessel(verbund.QUELLE_NAME, "hinweis:ordnung_doppelt")
     assert verbund.status({"art": "ignorieren"}) == "ignoriert" and verbund.status({"art": "notiz"}) == "offen"
+
+
+def test_dokument_orte():
+    from custom_components.pebs_strom_wasser import auslesen
+
+    assert set(auslesen.ARTEN) <= set(verbund.BEREICHE)
+    belege = {"paperless:5": {"relevant": True, "beleg": {"arten": ["strom", "vertrag"], "lieferant": "Geheim"}},
+              "paperless:6": {"relevant": True, "beleg": {"arten": ["vorsorge"]}},
+              "paperless:7": {"relevant": False, "beleg": None}}
+    t = verbund.dokument_orte(belege, ["paperless:5", "paperless:6", "paperless:7", "paperless:8", "dokument:d1"])
+    assert [x["titel"] for x in t] == ["Strom · Rechnung", "Strom · Vertrag", "Erbe & Vorsorge"]
+    assert t[0]["link"] == {"karte": "custom:pebs-strom-wasser-karte", "parameter": {"pebs_tab": "strom"}}
+    assert t[2]["link"]["karte"] == "custom:pebs-vorsorge-karte" and "Geheim" not in str(t)

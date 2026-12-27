@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.22.0";
+const VERSION = "1.23.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -2647,6 +2647,14 @@ class PebsStromWasserKarte extends HTMLElement {
   }
 
   _sprungLesen() {
+    // ab 1.23.0: Sprung aus „Verarbeitet und weitergeleitet an“ im peBs Assistenten – ?pebs_tab=<Reiter>
+    const tab = new URLSearchParams(location.search).get("pebs_tab");
+    const kt = tab ? location.pathname + location.search : "";
+    if (kt && kt !== this._sprungZuletzt) {
+      this._sprungZuletzt = kt;
+      if (this._haus && TABS.some(([t]) => t === tab)) { this._tab = tab; if (this._d) this._render(); }
+      return;
+    }
     const id = new URLSearchParams(location.search).get("pebs_hinweis");
     const k = id ? location.pathname + location.search : "";
     if (!k || k === this._sprungZuletzt) return;
@@ -2837,6 +2845,7 @@ class PebsStromWasserKarte extends HTMLElement {
       ]);
     }
     return this._hilfe("allgemein", "Wichtig zu wissen", [
+      "<b>Im peBs Assistenten sichtbar (neu in 1.23):</b> Klappst du dort ein Dokument auf, steht unter „Verarbeitet und weitergeleitet an“, in welchem Bereich es hier zählt – z. B. Strom · Rechnung, Wasser &amp; Abwasser oder Abgaben · Grundsteuer, bei Testament und Vollmachten Erbe &amp; Vorsorge. „Öffnen“ springt in den Reiter.",
       "<b>Nach einem Neustart (neu in 1.21.2):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
       "<b>Sachliche Übersicht mit Quellen</b> – keine Rechts-, Steuer- oder Energieberatung. Richtwerte, Tarife und Steuersätze stehen mit Stand und Quelle in der Integration.",
       "Die Zahlen kommen von selbst aus Rechnungen, Verträgen und Bescheiden in Paperless-ngx, Synology Drive und dem Mailpostfach, dazu die Zähler aus dem Energie-Dashboard und – falls vorhanden – der neueste Finanzguru-Export („laut Konto“). „Aktualisieren“ holt Dokumente, Mails und Preise sofort.",

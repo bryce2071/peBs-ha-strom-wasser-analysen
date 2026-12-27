@@ -122,6 +122,9 @@
   „Weitergeben“) unter jedem Hinweis (`_verbundHinweis`), `data-hinweis-id`, Sprung `_sprungLesen`/`_sprungAusfuehren`.
   Test: `tests/test_verbund.py`.
 
+- Ab 1.23.0 Dienst `verbund_dokumente` (`verbund.dokument_orte`, `BEREICHE` je Art aus `auslesen.ARTEN`): für „Verarbeitet
+  und weitergeleitet an“ im peBs Assistenten (ab 1.85.0). Neue Belegarten dort ergänzen. Sprung `?pebs_tab=<Reiter>`.
+
 ## Zeitgeber erst nach dem Start (ab 1.21.2, gemeinsamer Baustein)
 
 - `nach_start.py` ist in allen peBs-Integrationen gleich (Änderungen überall mitziehen): `async_call_later` und

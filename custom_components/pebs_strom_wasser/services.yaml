@@ -328,6 +328,13 @@ paperless_aufraeumen:
       selector:
         object:
 
+verbund_dokumente:
+  fields:
+    bezuege:
+      required: true
+      selector:
+        object:
+
 verbund_eintraege:
 
 verbund_status:

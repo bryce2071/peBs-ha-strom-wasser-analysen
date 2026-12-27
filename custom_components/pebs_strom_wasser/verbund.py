@@ -17,6 +17,15 @@ KARTEN = {"ordnung": "custom:pebs-paperless-ordnung-karte", "vorsorge": "custom:
 KARTE = "custom:pebs-strom-wasser-karte"
 STATUS = ("offen", "erledigt", "ignoriert", "spaeter")
 MAX_DOKUMENTE = 10
+# Art eines Belegs (auslesen.ARTEN) → Bereich und Reiter für „Verarbeitet und weitergeleitet an“ (ab 1.23.0)
+BEREICHE = {
+    "strom": ("Strom · Rechnung", "strom"), "vertrag": ("Strom · Vertrag", "strom"),
+    "einspeisung": ("Heizung & PV · Einspeisung", "energie"), "gas": ("Heizung & PV · Gas", "energie"),
+    "kfw": ("Heizung & PV · Förderung", "energie"), "paragraph14a": ("Strom · Netzentgelt § 14a", "strom"),
+    "wasser": ("Wasser & Abwasser", "wasser"), "zaehler": ("Strom · Zählerstand", "strom"),
+    "grundsteuer": ("Abgaben · Grundsteuer", "abgaben"), "abfall": ("Abgaben · Abfall", "abgaben"),
+    "finanzguru": ("Finanzguru", "uebersicht"), "vorsorge": ("Erbe & Vorsorge", "vorsorge"),
+}
 
 
 def wg_schluessel(quelle: str, eintrag_id: str) -> str:
@@ -84,4 +93,19 @@ def eintraege(ergebnis: dict[str, Any]) -> list[dict[str, Any]]:
             "datum": h.get("frist") or h.get("erstmals"), "zeit": a.get("zeit"), "bezuege": bezuege(h, namen),
             "schluessel": wg_schluessel(QUELLE_NAME, f"hinweis:{h['id']}"), "verbund": a.get("verbund"),
             "link": {"karte": KARTEN.get(h.get("bereich") or "", KARTE), "parameter": {"pebs_hinweis": h["id"]}}})
+    return aus
+
+
+def dokument_orte(belege: dict[str, Any], gesucht: list[str]) -> list[dict[str, Any]]:
+    """Bereiche, in denen ein Paperless-Dokument steht (Dienst ``verbund_dokumente``) – nur der Bereich, keine Werte."""
+    aus = []
+    for b in dict.fromkeys(gesucht):
+        e = belege.get(b) if b.startswith("paperless:") else None
+        if not e or not e.get("relevant"):
+            continue
+        for art in (e.get("beleg") or {}).get("arten") or []:
+            titel, tab = BEREICHE.get(art, ("Dokumente", "uebersicht"))
+            karte = KARTEN["vorsorge"] if tab == "vorsorge" else KARTE
+            aus.append({"art": "beleg", "id": f"{b}:{art}", "titel": titel, "text": "", "bezug": b,
+                        "link": {"karte": karte, "parameter": {} if tab == "vorsorge" else {"pebs_tab": tab}}})
     return aus

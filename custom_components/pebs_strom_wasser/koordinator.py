@@ -732,6 +732,11 @@ class Uebersicht:
         return {"ok": True, "name": verbund.QUELLE_NAME, "karte": verbund.KARTE,
                 "eintraege": verbund.eintraege(self.ergebnis or {})}
 
+    def verbund_dokumente(self, bezuege: list[str]) -> dict[str, Any]:
+        """Ab 1.23.0 für „Verarbeitet und weitergeleitet an“ im peBs Assistenten."""
+        return {"ok": True, "name": verbund.QUELLE_NAME, "karte": verbund.KARTE,
+                "treffer": verbund.dokument_orte(self.daten["belege"], bezuege)}
+
     async def async_verbund_status(self, hid: str, status: str, von: str, von_name: str | None) -> dict[str, Any]:
         """Stand aus der Zentrale: in einer anderen Integration erledigt, ignoriert oder wieder geöffnet."""
         a = self.daten["antworten"].get(hid) or {}

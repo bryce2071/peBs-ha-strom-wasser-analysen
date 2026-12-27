@@ -500,6 +500,16 @@
         }
       }
     },
+    "verbund_dokumente": {
+      "name": "Network: documents",
+      "description": "For peBs Assistent (“processed and forwarded to”): the section a document is in here – no amounts or contents.",
+      "fields": {
+        "bezuege": {
+          "name": "References",
+          "description": "List, e.g. paperless:123"
+        }
+      }
+    },
     "verbund_eintraege": {
       "name": "Network: notices",
       "description": "For the hub in peBs Assistent (peBs network): all notices with state, references and link."
