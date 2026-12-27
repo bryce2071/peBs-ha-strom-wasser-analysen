@@ -36,7 +36,7 @@
 
 ## Aufbau
 
-- Reine Logik ohne Home Assistant (testbar mit `python -m pytest tests`): `auslesen.py` (Dokumenttext → Fakten), `strom.py` (Abrechnungen, Zählerstände, Verträge, Kosten, Prognose, Abschlag, Schlussrechnung), `energie.py` (PV, Wärmepumpe, Wallbox, Einspeisung, Gas), `wasser.py`, `abgaben.py` (Grundsteuer, Abfall, Rundfunk, Hauskosten), `vorsorge.py` (Checkliste, Erbfolge, Erbschaftsteuer), `ordnung.py` (Paperless-Befunde), `markt.py` (Börsenpreise, fest gegen dynamisch), `auswertung.py` (Hinweise, Fristen, Kennzahlen), `gesamt.py` (alles zusammen), `wissen.py` (Richtwerte, Tarife, Steuerwerte und Quellen mit Stand), `hilfen.py`.
+- Reine Logik ohne Home Assistant (testbar mit `python -m pytest tests`): `auslesen.py` (Dokumenttext → Fakten), `strom.py` (Abrechnungen, Zählerstände, Verträge, Kosten, Prognose, Abschlag, Schlussrechnung), `energie.py` (PV, Wärmepumpe, Wallbox, Einspeisung, Gas), `wasser.py`, `zaehler.py` (Zähler-Tabs: Tagesreihen, mittlere Werte, Prognose), `abgaben.py` (Grundsteuer, Abfall, Rundfunk, Hauskosten), `vorsorge.py` (Checkliste, Erbfolge, Erbschaftsteuer), `ordnung.py` (Paperless-Befunde), `markt.py` (Börsenpreise, fest gegen dynamisch), `auswertung.py` (Hinweise, Fristen, Kennzahlen), `gesamt.py` (alles zusammen), `wissen.py` (Richtwerte, Tarife, Steuerwerte und Quellen mit Stand), `hilfen.py`.
 - Home-Assistant-Teil: `koordinator.py` (Abläufe, Speicher, Statistik, Dienste), `quellen.py` (Paperless, WebDAV, IMAP, Energy-Charts), `config_flow.py`, `sensor.py`, `button.py`, `calendar.py`, `diagnostics.py`, Karten in `frontend/` – eine Datei, drei Karten (ab 1.11.0):
   `pebs-strom-wasser-karte` (nur rund ums Haus), `pebs-vorsorge-karte` (Erbe & Vorsorge) und
   `pebs-paperless-ordnung-karte` (Paperless-Ordnung). Hinweise der Bereiche `vorsorge` und `ordnung` gehören nicht in
@@ -53,6 +53,17 @@
   Verlauf. Vergleichszähler (Smart Meter, `koordinator.VERGLEICH`) wird mit Sockel + Faktor angeglichen (`eichen`),
   `verdaechtige` findet geschätzte Stände. Hochrechnen nur über `monatsmittel`/`prognose_rechnen`, nie linear aus
   wenigen Monaten. Stände haben `obis` (2.8.0 kommt nie in die Bezugsreihe) und `art` (kunde, abgelesen, geschaetzt).
+- Woher die Stände der Zähler-Tabs kommen (ab 1.21.0, `auslesen.py`): `ablesebestaetigung` (Mail/Dokument des
+  Ableseportals, je Zählwerk mit OBIS-Kennzahl), `einspeise_staende` (Tabelle „Stand alt/neu“ der Einspeiseabrechnung),
+  `_staende_spalten` (Wasserrechnung mit mehreren Zeiträumen nebeneinander), Ableseart A/K/S/H in Rechnungstabellen.
+  Stände ohne Tausenderpunkt nicht mit `_Z` lesen (nimmt sonst nur die ersten drei Ziffern). Nummern mit `*` ordnet
+  `strom._maske` dem vollen Zähler zu. Fehlt der Endstand einer Einspeiseabrechnung, rechnet `_einspeise_staende` ihn aus.
+- Zählerfotos liest die Integration nicht selbst: einmalig über `pebs_assistent.werte_lesen` lesen lassen und mit
+  `zaehlerstand_eintragen` eintragen, Herkunft und Unsicheres ins Feld `notiz`.
+- Neuer Zähler mit nur einer Ablesung: `wechsel_annehmen` schätzt den Einbautag (Start bei 0), die Karte sagt das dazu,
+  bis Endstand alt und Anfangsstand neu eingetragen sind. Karte: Tabs `z180`, `z280`, `zwasser`, Texte und Farben in
+  `ZAEHLER`, Diagramme `_standVorschau`, `_saeulenSpanne`, `_tageskarte`; Vergleiche mit dem Vorjahr nur bei echten
+  Tageswerten. Tests: `tests/test_zaehler.py`.
 - Die Karte bekommt das Ergebnis von `gesamt.berechnen` über den Dienst `daten`; neue Felder dort ergänzen und in der Karte mit `leer()`/`–` absichern.
 - Paperless-Übersicht (`koordinator._inventar`): nach Zeitplan höchstens alle 20 Stunden, beim Aktualisieren von Hand
   (Dienst `aktualisieren`, Knopf, Karte – `async_aktualisieren(..., uebersicht_neu=True)`, ab 1.14.0) immer, ebenso
