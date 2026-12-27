@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.24.1";
+const VERSION = "1.25.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -944,6 +944,16 @@ PebsAktualisieren.STIL = `
     .pebs-ak-laeuft::after, .pebs-ak-laeuft.pebs-ak-rund, .pebs-ak-ok .pebs-ak-ikon, .pebs-ak-fehler { animation:none; }
   }
 `;
+
+// ------------------------------------------------------------------ Zeile „Zuletzt aktualisiert“ (gleich in allen peBs-Karten)
+// Steht neben jedem Aktualisieren-Knopf: immer mit Datum und Uhrzeit, z. B. „Zuletzt aktualisiert: 27.12.2026, 17:13 Uhr“.
+// zeit: ISO-Text, Millisekunden oder leer (dann „noch nie“). Reiner Text ohne HTML.
+const pebsStand = (zeit) => {
+  const d = new Date(typeof zeit === "string" ? zeit.trim().replace(/^(\d{4}-\d{2}-\d{2}) (?=\d)/, "$1T") : zeit || NaN);
+  if (Number.isNaN(d.getTime())) return "Zuletzt aktualisiert: noch nie";
+  const z = (n) => String(n).padStart(2, "0");
+  return `Zuletzt aktualisiert: ${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()}, ${z(d.getHours())}:${z(d.getMinutes())} Uhr`;
+};
 // ------------------------------------------------------------------ Ende „Animierter Aktualisieren-Knopf“
 
 // ------------------------------------------------------------------ ✕ zum Leeren (gleich in allen peBs-Karten)
@@ -2768,7 +2778,7 @@ class PebsStromWasserKarte extends HTMLElement {
       <ha-card>
         <div class="kopf">
           <div><div class="titel">${(KARTEN[this._karte] || KARTEN.haus).titel}</div>
-            <div class="unter">Stand ${esc(d?.stand ? `${datum(d.stand)} ${String(d.stand).slice(11, 16)}` : "–")} · ${esc(zustand)}${meldungen.length ? ` · <span class="warn" title="${esc(meldungen.join(" | "))}">${esc(meldungen[0])}${meldungen.length > 1 ? ` (+${meldungen.length - 1})` : ""}</span>` : ""}</div></div>
+            <div class="unter">${pebsStand(d?.stand)} · ${esc(zustand)}${meldungen.length ? ` · <span class="warn" title="${esc(meldungen.join(" | "))}">${esc(meldungen[0])}${meldungen.length > 1 ? ` (+${meldungen.length - 1})` : ""}</span>` : ""}</div></div>
           <div class="knoepfe">
             ${haus ? `<button class="knopf flach" data-aktion="drucken" title="Übersicht drucken"><ha-icon icon="mdi:printer-outline"></ha-icon></button>` : ""}
             <button class="knopf" data-aktion="aktualisieren" data-pebs-ak${zustand === "holt" ? '="laeuft"' : ""} title="Dokumente, Mails, Preise und Paperless-Übersicht neu holen"><ha-icon icon="mdi:refresh"></ha-icon><span>Aktualisieren</span></button>
@@ -2817,6 +2827,7 @@ class PebsStromWasserKarte extends HTMLElement {
       "<b>Speichern:</b> Der gedrückte Knopf blinkt „Wird gespeichert …“ und zeigt danach „✓ Gespeichert“ – klappt es nicht, steht dort rot „✗ Nicht gespeichert“ mit dem Grund darunter. Klappt das Eingabefeld nach dem Speichern zu, steht der Stand an seiner Überschrift.",
       "<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, aktualisiert sich die Karte nicht, damit die Markierung bleibt; danach holt sie es nach. In Diagrammen zeigt ein Tipp auf einen Balken, Punkt oder ein Stück die Werte in einem Zettel: Er bleibt stehen, bis du daneben tippst, lässt sich markieren und hat „Kopieren“ für alles.",
       "<b>✕ zum Leeren:</b> Steht in einem Such- oder Eingabefeld etwas, zeigt es rechts ein ✕ – in Suchfeldern immer, in den anderen Feldern, während du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld; ein Suchfeld leert sich, ohne dass die Tastatur aufgeht. Strg+Z holt den Text gleich danach zurück. Datum und Uhrzeit haben kein ✕.",
+      "<b>Zuletzt aktualisiert (neu in 1.25):</b> Beim ⟳ steht immer mit Datum und Uhrzeit, wann die Daten zuletzt geholt wurden. Drückst du darauf, dreht es sich, bis es fertig ist – danach steht dort die neue Zeit.",
       "<b>Aktualisieren:</b> Drückst du oben „Aktualisieren“, dreht sich das ⟳ und ein Lichtstreifen läuft über den Knopf („Wird aktualisiert …“), bis Dokumente, Mails und Preise neu geholt sind – dazu die Paperless-Übersicht der Paperless-Ordnung (ohne den Knopf nur einmal am Tag). Danach steht dort kurz „Aktualisiert“ mit ✓ (grün) – klappt es nicht, „Nicht aktualisiert“ (rot) mit dem Grund darunter. Holt die Integration gerade von selbst neue Daten (Zeitplan), dreht sich der Knopf ebenfalls.",
     ];
     const weitergeben = (wo) => `<b>Weitergeben und fragen:</b> ${wo} stehen <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>. Teilen schickt den Text an eine App (in der Android-App von Home Assistant „Teilen mit …“, dort „Nur einmal“ wählen), Als Aufgabe öffnet das Formular von peBs Familienaufgaben vorausgefüllt (danach steht „Als Aufgabe angelegt: …“ auf jedem Gerät – ab peBs Familienaufgaben 1.13.0; erledigt mit „erledigt“ dahinter, gelöscht ohne Hinweis), Claude fragen schickt die Frage samt Text an den peBs Assistenten – die Antwort steht darunter. Unter der letzten Antwort von Claude steht <b>Antworten</b> (neu in 1.19): Das Feld öffnet sich genau dort, und Claude sieht beim Antworten seine Antwort davor.`;
