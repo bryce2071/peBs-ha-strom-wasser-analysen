@@ -2191,6 +2191,7 @@ class PebsWeitergeben {
           kontext: PebsWeitergeben.kuerzen([e.titel, e.text].filter(Boolean).join("\n\n"), 4000), text, wann,
           ...(stunden ? { stunden: Number(stunden) } : {}), pfad: `${window.location.pathname}${window.location.search}`.slice(0, 300),
           ...(f.auf ? { antwort_auf: f.auf } : {}), ...(e.erledigen ? { erledigen: e.erledigen } : {}),
+          ...(PebsWeitergeben.reiterVon(karte) ? { reiter: PebsWeitergeben.reiterVon(karte) } : {}),
         },
       });
       const a = (r && r.response) || {};
@@ -2204,6 +2205,77 @@ class PebsWeitergeben {
     } finally {
       el.disabled = false;
     }
+  }
+
+  // ---- Fragen an Claude zählen (orange Zahl am Eintrag, am Bereich und am Reiter)
+
+  static reiterVon(karte) {
+    try {
+      const r = karte && typeof karte.pebsReiter === "function" ? karte.pebsReiter() : "";
+      const t = String(r || "").trim();
+      return /^[^\s<>"'`\\/?#&]{1,40}$/.test(t) ? t : "";
+    } catch (x) {
+      return "";
+    }
+  }
+
+  static claudeWerte(karte) {
+    const h = karte && karte._hass;
+    const st = h && h.states && h.states[PebsWeitergeben.CLAUDE_SENSOR];
+    return (st && st.attributes) || {};
+  }
+
+  static claudeOffen(karte, ...eintraege) {
+    const s = PebsWeitergeben.claudeWerte(karte).claude_schluessel;
+    if (!s || typeof s !== "object") return 0;
+    return eintraege.flat(4).filter(Boolean).reduce((n, e) => {
+      const k = typeof e === "string" ? e : PebsWeitergeben.schluessel(e);
+      return n + (Number(s[k]) || 0);
+    }, 0);
+  }
+
+  static claudeAnzahl(karte, quelle, ...ids) {
+    return PebsWeitergeben.claudeOffen(karte, ids.flat(4).filter((id) => id !== undefined && id !== null && id !== "").map((id) => ({ id: String(id), quelle })));
+  }
+
+  static claudeJeReiter(karte, quelle, reiter = [], rest = reiter[0]) {
+    const r = PebsWeitergeben.claudeWerte(karte).claude_reiter;
+    const q = r && typeof r === "object" && r[quelle] && typeof r[quelle] === "object" ? r[quelle] : {};
+    const aus = {};
+    reiter.forEach((x) => { aus[x] = 0; });
+    Object.entries(q).forEach(([x, n]) => {
+      const ziel = Object.prototype.hasOwnProperty.call(aus, x) ? x : rest;
+      if (ziel !== undefined) aus[ziel] = (aus[ziel] || 0) + (Number(n) || 0);
+    });
+    return aus;
+  }
+
+  static claudeReiter(karte, quelle, reiter) {
+    const r = PebsWeitergeben.claudeWerte(karte).claude_reiter;
+    const q = r && typeof r === "object" ? r[quelle] : null;
+    if (!q || typeof q !== "object") return 0;
+    if (reiter === undefined || reiter === null) return Object.values(q).reduce((n, x) => n + (Number(x) || 0), 0);
+    return Number(q[String(reiter)]) || 0;
+  }
+
+  static claudeZahl(karte, n, opt = {}) {
+    const z = Number(n) || 0;
+    if (z <= 0) return "";
+    if (karte) PebsWeitergeben.binden(karte);
+    const titel = opt.titel || `${z === 1 ? "1 Frage" : `${z} Fragen`} an Claude – offen oder die Antwort noch nicht gesehen`;
+    return `<span class="pebs-claude-zahl" title="${PebsWeitergeben.esc(titel)}"><ha-icon icon="mdi:chat-question-outline"></ha-icon>${z > 99 ? "99+" : z}</span>`;
+  }
+
+  static claudeNeu(karte, hass) {
+    const st = hass && hass.states && hass.states[PebsWeitergeben.CLAUDE_SENSOR];
+    if (!karte || karte.__pebsClaudeObj === st) return false;
+    karte.__pebsClaudeObj = st;
+    const a = (st && st.attributes) || {};
+    const stand = JSON.stringify([a.claude_schluessel || null, a.claude_reiter || null]);
+    const erst = karte.__pebsClaudeStand === undefined;
+    if (karte.__pebsClaudeStand === stand) return false;
+    karte.__pebsClaudeStand = stand;
+    return !erst;
   }
 
   static zeitText(iso) {
@@ -2341,7 +2413,12 @@ PebsWeitergeben.liste = null;
 PebsWeitergeben.fragenCache = new Map(); // Herkunft → { zeit, liste, darf, sofort, naechster, laedt, karten, uhr }
 PebsWeitergeben.hinweise = new Map(); // Schlüssel → Hinweis nach dem Senden
 PebsWeitergeben.neuGezeigt = new Set(); // Antworten, die beim Zeigen neu waren (bleiben bis zum Neuladen markiert)
-PebsWeitergeben.STIL = `.pebs-wg { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:8px 0 2px; }
+PebsWeitergeben.CLAUDE_SENSOR = "sensor.pebs_assistent_in_arbeit"; // Zahlen der Fragen an Claude (Assistent ab 1.97.0)
+PebsWeitergeben.STIL = `.pebs-claude-zahl { display:inline-flex; align-items:center; justify-content:center; gap:2px; box-sizing:border-box;
+    min-width:20px; height:20px; padding:0 6px 0 4px; margin-inline-start:6px; border-radius:10px; font-size:12px; font-weight:600; line-height:1;
+    letter-spacing:0; vertical-align:middle; flex:none; white-space:nowrap; background:var(--accent-color, #ff9800); color:var(--text-accent-color, #fff); }
+  .pebs-claude-zahl ha-icon { --mdc-icon-size:13px; width:13px; height:13px; display:inline-flex; flex:none; margin:0; color:inherit; }
+  .pebs-wg { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:8px 0 2px; }
   .pebs-wg .pebs-wg-knopf.pebs-wg-knopf { all:unset; box-sizing:border-box; display:inline-flex; align-items:center; gap:5px; min-height:30px;
     padding:4px 12px; margin:0; border-radius:16px; border:1px solid var(--divider-color, #ddd); font:inherit; font-size:.85rem; line-height:1.2;
     white-space:nowrap; color:var(--primary-color, #03a9f4); background:transparent; cursor:pointer; -webkit-user-select:none; user-select:none; }
@@ -2726,6 +2803,7 @@ class PebsStromWasserKarte extends HTMLElement {
   set hass(hass) {
     const erst = !this._hass;
     this._hass = hass;
+    if (PebsWeitergeben.claudeNeu(this, hass) && !erst && this._d) this._render();
     this._akLaeuft(hass.states[STATUS_SENSOR]?.state === "holt");
     const stand = hass.states[STATUS_SENSOR]?.attributes?.letzter_lauf;
     const dunkel = !!hass.themes?.darkMode;
@@ -2802,7 +2880,7 @@ class PebsStromWasserKarte extends HTMLElement {
     }
     // Nur die Haus-Karte hat Tabs (und den Druck der Übersicht); Erbe & Vorsorge und Paperless-Ordnung zeigen nur ihren Bereich
     const haus = this._haus;
-    const tabs = haus ? TABS.map(([k, t, i]) => `<button class="tab ${k === this._tab ? "an" : ""}" data-tab="${k}"><ha-icon icon="${i}"></ha-icon><span>${t}</span>${this._offeneHinweise(k).length ? `<span class="g-zahl" title="${this._offeneHinweise(k).length} offen">${this._offeneHinweise(k).length}</span>` : ""}</button>`).join("") : "";
+    const tabs = haus ? TABS.map(([k, t, i]) => `<button class="tab ${k === this._tab ? "an" : ""}" data-tab="${k}"><ha-icon icon="${i}"></ha-icon><span>${t}</span>${this._offeneHinweise(k).length ? `<span class="g-zahl" title="${this._offeneHinweise(k).length} offen">${this._offeneHinweise(k).length}</span>` : ""}${PebsWeitergeben.claudeZahl(this, PebsWeitergeben.claudeReiter(this, HERKUNFT, k))}</button>`).join("") : "";
     const zustand = status?.state || "–";
     const meldungen = status?.attributes?.meldungen || [];
     this.shadowRoot.innerHTML = `
@@ -2856,6 +2934,7 @@ class PebsStromWasserKarte extends HTMLElement {
   _hilfeAllgemein() {
     // Bedienung – gleich in allen drei Karten
     const bedienung = [
+      "<b>Fragen an Claude als orange Zahl (neu in 1.27):</b> Hast du über „Claude fragen“ etwas gefragt (oder Claude in der Paperless-Ordnung aufräumen lassen), steht eine orange Zahl mit Sprechblase am Eintrag, am Bereich und am Reiter, an dem du gefragt hast – genauso links im Menü und oben am Tab. Sie zählt vom Absenden, bis du die Antwort gesehen hast. Grau ist sie, wenn „Fragen an Claude“ im Balken über der Karte nicht mitzählt.",
       "<b>Dazu in anderen Integrationen (neu in 1.20):</b> Unter jedem Hinweis steht zugeklappt „Dazu in anderen Integrationen: …“, wenn die Zentrale im peBs Assistenten (ab 1.69) etwas dazu findet – Abbuchungen des Stromlieferanten in peBs Kontoauszüge, Dokumente, Claude-Fragen und Aufgaben. Antippen zeigt alles, „Öffnen“ springt hin. Abhaken gilt über die Zentrale auch für die Claude-Fragen und Aufgaben (aus „Als Aufgabe“), die aus dem Hinweis entstanden sind; „offen“ in der Auswahl öffnet sie wieder.",
       "<b>Hinweise abhaken wie „Zu tun“ (neu in 1.26):</b> Vor jedem Hinweis (und jedem wichtigen Befund der Paperless-Ordnung) steht ein Kreis – antippen hakt ihn als erledigt ab, noch einmal antippen öffnet ihn wieder. Darunter die Auswahl wie im peBs Assistenten: <i>offen</i>, <i>zu prüfen</i>, <i>zu klären</i>, <i>wartet auf Antwort</i> und <i>später …</i> (morgen, in 3 Tagen, 1 Woche, 2 Wochen, 1 Monat oder ein eigener Tag), zum Abschließen <i>erledigt</i>, <i>nichts zu tun</i>, <i>nein – mache ich nicht</i> und <i>ignoriert</i>. Nach jeder Änderung steht oben <b>Rückgängig</b>. Zurückgestellte stehen zugeklappt unter „Zurückgestellt“ und kommen am gewählten Tag mit „wieder da“ zurück; Abgeschlossenes steht zugeklappt unter „Erledigt“. Mit zählen nur offene Hinweise (auch „zu prüfen“, „zu klären“, „wartet auf Antwort“). Die Notiz bleibt wie bisher, frühere Antworten gelten weiter.",
       "<b>Speichern:</b> Der gedrückte Knopf blinkt „Wird gespeichert …“ und zeigt danach „✓ Gespeichert“ – klappt es nicht, steht dort rot „✗ Nicht gespeichert“ mit dem Grund darunter. Klappt das Eingabefeld nach dem Speichern zu, steht der Stand an seiner Überschrift.",
@@ -3238,6 +3317,14 @@ class PebsStromWasserKarte extends HTMLElement {
     return { s, st: s.status || "offen", zu: !!s.zu };
   }
 
+  // ab 1.27.0: Reiter für die Fragen an Claude (Baustein „Weitergeben“ schickt ihn mit) und die orange Zahl je Eintrag
+  // bzw. Bereich – Schlüssel wie bei PebsWeitergeben.knoepfe, roh = fertige Schlüssel (Aufträge „Claude räumt auf“: pl-…)
+  pebsReiter() { return this._tab; }
+
+  _cz(...ids) { return PebsWeitergeben.claudeZahl(this, PebsWeitergeben.claudeAnzahl(this, HERKUNFT, ...ids)); }
+
+  _czMit(roh, ...ids) { return PebsWeitergeben.claudeZahl(this, PebsWeitergeben.claudeAnzahl(this, HERKUNFT, ...ids) + PebsWeitergeben.claudeOffen(this, roh)); }
+
   _hHaken(h) {
     const { s, st, zu } = this._hStand(h);
     const ohneTun = zu ? STATUS_OHNE_TUN[st] || "" : "";
@@ -3271,7 +3358,7 @@ class PebsStromWasserKarte extends HTMLElement {
     const knoepfe = kompakt ? "" : this._antwortKnoepfe(h);
     const beispiele = !kompakt && h.beispiele?.length ? `<div class="klein">${h.beispiele.slice(0, 5).map((b) => (b.url ? `<a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.titel)}</a>` : esc(b.titel))).join(" · ")}</div>` : "";
     return `<div class="befund ${zu ? "erledigt" : ""} ${ohneTun ? "ohne-tun" : ""} ${st === "spaeter" ? "zurueck" : ""}" data-hinweis-id="${esc(h.id)}" data-anker="hinweis:${esc(h.id)}">
-      <div class="b-kopf">${this._hHaken(h)}${this._schwere(h.schwere)}<ha-icon class="bereich" icon="${BEREICH_ICON[h.bereich] || "mdi:circle-small"}"></ha-icon><b>${esc(h.titel)}</b></div>
+      <div class="b-kopf">${this._hHaken(h)}${this._schwere(h.schwere)}<ha-icon class="bereich" icon="${BEREICH_ICON[h.bereich] || "mdi:circle-small"}"></ha-icon><b>${esc(h.titel)}</b>${this._cz(`hinweis:${h.id}`)}</div>
       <div class="b-zahlen">${h.ersparnis ? `<span class="spar">bis ${eur0(h.ersparnis)}/Jahr</span>` : ""}${h.betrag ? `<span class="spar">${eur0(h.betrag)}</span>` : ""}${h.frist ? `<span class="frist">Frist ${datum(h.frist)}${tageBis(h.frist) >= 0 ? ` (in ${tageBis(h.frist)} Tagen)` : " (vorbei)"}</span>` : ""}${h.erstmals ? `<span class="seit">seit ${datum(h.erstmals)}</span>` : ""}</div>
       ${kompakt ? "" : `<p>${esc(h.text)}</p>`}${beispiele}${kompakt ? "" : this._quellen(h.quellen)}${antwortText}${kompakt ? "" : this._hinweisWg(h) + this._verbundHinweis(h)}${knoepfe}</div>`;
   }
@@ -3282,7 +3369,7 @@ class PebsStromWasserKarte extends HTMLElement {
     if (!liste.length) return "";
     this._hBereich = this._hBereich || new Set();
     const auf = this._hBereich.has(key);
-    const oben = `<button class="aufklapp bereich" data-aktion="h-bereich" data-wert="${esc(key)}" data-anker="h-bereich:${esc(key)}" aria-expanded="${auf}"><ha-icon icon="${icon}"></ha-icon><span class="ek-text">${titel} <span class="g-zahl grau">${liste.length}</span></span><span class="ek-schalter">${auf ? "zuklappen" : "aufklappen"}<ha-icon icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></span></button>`;
+    const oben = `<button class="aufklapp bereich" data-aktion="h-bereich" data-wert="${esc(key)}" data-anker="h-bereich:${esc(key)}" aria-expanded="${auf}"><ha-icon icon="${icon}"></ha-icon><span class="ek-text">${titel} <span class="g-zahl grau">${liste.length}</span>${this._cz(liste.map((h) => `hinweis:${h.id}`))}</span><span class="ek-schalter">${auf ? "zuklappen" : "aufklappen"}<ha-icon icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></span></button>`;
     if (!auf) return oben;
     return `${oben}${liste.map((h) => this._hinweis(h)).join("")}<button class="aufklapp fuss-knopf" data-aktion="h-bereich" data-wert="${esc(key)}"><span>„${titel}“ zuklappen</span><ha-icon icon="mdi:chevron-up"></ha-icon></button>`;
   }
@@ -3434,7 +3521,7 @@ class PebsStromWasserKarte extends HTMLElement {
     // ab 1.26.0: zurückgestellte und abgeschlossene zugeklappt darunter (wie „Zu tun“ im peBs Assistenten)
     const spaeter = hs.filter((h) => !h.offen && h.antwort?.status === "spaeter");
     const zu = hs.filter((h) => !h.offen && h.antwort?.status !== "spaeter");
-    const gruppen = this._hinweisGruppen(bereich).map(([k, t, liste]) => `<section class="gruppe" style="--f:${STATUS_FARBE[k]}" data-gruppe="${k}"><h3><ha-icon icon="${SCHWERE_ICON[k]}"></ha-icon><span>${t}</span>${this._zahl(liste.length)}</h3>${liste.map((h) => this._hinweis(h)).join("")}</section>`).join("");
+    const gruppen = this._hinweisGruppen(bereich).map(([k, t, liste]) => `<section class="gruppe" style="--f:${STATUS_FARBE[k]}" data-gruppe="${k}"><h3><ha-icon icon="${SCHWERE_ICON[k]}"></ha-icon><span>${t}</span>${this._zahl(liste.length)}${this._cz(liste.map((h) => `hinweis:${h.id}`))}</h3>${liste.map((h) => this._hinweis(h)).join("")}</section>`).join("");
     return `${gruppen || "<h3>Hinweise</h3>"}${this._hBereichHtml(`spaeter:${bereich}`, "Zurückgestellt", spaeter, "mdi:alarm-snooze")}${this._hBereichHtml(`erledigt:${bereich}`, "Erledigt", zu, "mdi:check-all")}`;
   }
 
@@ -3670,7 +3757,7 @@ class PebsStromWasserKarte extends HTMLElement {
     ], tipZusatz: (i) => (ein[js[i]] ? `<br><i style="background:${this._f("einspeisung")}"></i>Einspeisevergütung: −${eur(ein[js[i]])}` : "") }) + this._legende([["Strom", this._f("strom")], ["Gas", this._f("gas")], ["Wasser & Abwasser", this._f("wasser")]]) + `<div class="klein">Jahre ohne Rechnung fehlen; das laufende Jahr (*) ist teilweise geschätzt.</div>` : "";
     return `<section class="kacheln">${kacheln}</section>
       ${haus.length ? `<h3>Was kostet das Haus im Monat?</h3>${this._balkenH(haus, { kurz: (v) => eur0(v) })}<div class="klein">Summe ${eur0(d.abgaben.hauskosten.summe_monat)} im Monat${d.abgaben.hauskosten.je_m2_monat ? ` · ${eur(d.abgaben.hauskosten.je_m2_monat)} je m² Wohnfläche` : ""}. Ohne Kredit, Instandhaltung und Internet.</div>` : ""}
-      ${top.length ? `<section class="gruppe" style="--f:var(--akzent)"><h3><ha-icon icon="mdi:star-outline"></ha-icon><span>Das Wichtigste jetzt</span>${this._zahl(alleOffen.length)}</h3>${top.map((h) => this._hinweis(h)).join("")}${alleOffen.length > top.length ? `<div class="klein">${alleOffen.length - top.length} weitere stehen in den Reitern mit Zahl – ganz oben antippen.</div>` : ""}</section>` : `<h3>Das Wichtigste jetzt</h3><div class="leer klein">Keine offenen Hinweise.</div>`}
+      ${top.length ? `<section class="gruppe" style="--f:var(--akzent)"><h3><ha-icon icon="mdi:star-outline"></ha-icon><span>Das Wichtigste jetzt</span>${this._zahl(alleOffen.length)}${this._cz(top.map((h) => `hinweis:${h.id}`))}</h3>${top.map((h) => this._hinweis(h)).join("")}${alleOffen.length > top.length ? `<div class="klein">${alleOffen.length - top.length} weitere stehen in den Reitern mit Zahl – ganz oben antippen.</div>` : ""}</section>` : `<h3>Das Wichtigste jetzt</h3><div class="leer klein">Keine offenen Hinweise.</div>`}
       <h3>Die nächsten 12 Monate</h3>${this._zeitleiste(d.fristen || [])}
       ${kosten ? `<h3>Energie- und Wasserkosten je Jahr</h3>${kosten}` : ""}`;
   }
@@ -4119,7 +4206,7 @@ class PebsStromWasserKarte extends HTMLElement {
       const offen = this._offen.has(`v_${p.id}`);
       const farbe = { gefunden: STATUS_FARBE.gut, erledigt: STATUS_FARBE.gut, offen: p.wichtig ? STATUS_FARBE.hoch : STATUS_FARBE.mittel, nicht_relevant: STATUS_FARBE.info }[p.status];
       return `<div class="vertrag"><div class="v-kopf" data-aktion="aufklappen" data-id="v_${esc(p.id)}"><span class="kat" style="background:${farbe}"></span>
-        <div class="v-name"><b>${esc(p.titel)}</b><div class="v-unter">${esc(p.warum).slice(0, 110)}${p.warum.length > 110 ? "…" : ""}</div></div>
+        <div class="v-name"><b>${esc(p.titel)}</b>${this._cz(`vorsorge:${p.id}`)}<div class="v-unter">${esc(p.warum).slice(0, 110)}${p.warum.length > 110 ? "…" : ""}</div></div>
         <div class="v-rechts"><span class="chip" style="color:${farbe};border-color:${farbe}">${esc(VORSORGE_TEXT[p.status] || p.status)}</span><ha-icon icon="mdi:chevron-${offen ? "up" : "down"}"></ha-icon></div></div>
         ${offen ? `<div class="v-detail"><p><b>Warum:</b> ${esc(p.warum)}</p><p><b>Wie:</b> ${esc(p.wie)}</p>${this._doks(p.dokumente)}${this._quellen(p.quellen)}${p.notiz ? `<div class="antwort">Notiz: ${esc(p.notiz)}</div>` : ""}
           ${PebsWeitergeben.knoepfe(this, { id: `vorsorge:${p.id}`, titel: `Vorsorge: ${p.titel}`, aufgabe: p.titel, quelle: HERKUNFT, tags: ["Haus", "Vorsorge"], text: [`Stand: ${VORSORGE_TEXT[p.status] || p.status}${p.wichtig ? " (wichtig)" : ""}`, `Warum: ${p.warum}`, `Wie: ${p.wie}`, p.notiz ? `Notiz: ${p.notiz}` : "", this._quellenZeilen(p.quellen)].filter(Boolean).join("\n\n") })}
@@ -4174,7 +4261,7 @@ class PebsStromWasserKarte extends HTMLElement {
     // Gerade zusammengeführt (ab 1.12.3): bleibt stehen, auch wenn der Befund danach verschwindet
     const fertig = (this._zfFertig || []).slice(0, 5);
     const meldungen = (this._plMeldungen || []).slice(0, 5);
-    teil += `<h3>Was sich aufräumen lässt</h3>${this._plLeiste(o)}${fertig.length ? `<div class="hinweis">${fertig.map((t) => esc(t)).join("<br>")}</div>` : ""}${meldungen.length ? `<div class="hinweis">${meldungen.map((t) => esc(t)).join("<br>")}</div>` : ""}${(o.befunde || []).map((b) => { const h = hinweise.get(b.id); return `<div class="befund${h && h.antwort?.zu ? " erledigt" : ""}${h && h.antwort?.status === "spaeter" ? " zurueck" : ""}" data-key="${esc(b.id)}"><div class="b-kopf">${h ? this._hHaken(h) : ""}${this._schwere(b.schwere)}<b>${esc(b.titel)}</b><span class="chip">${b.anzahl}</span>${b.ausgenommen ? `<span class="klein">· ${b.ausgenommen} bewusst so gelassen</span>` : ""}</div><p>${esc(b.text)}</p>
+    teil += `<h3>Was sich aufräumen lässt${this._czMit((o.befunde || []).map((b) => `pl-${b.id}`), (o.befunde || []).map((b) => [`ordnung:${b.titel}`, `hinweis:${b.id}`]))}</h3>${this._plLeiste(o)}${fertig.length ? `<div class="hinweis">${fertig.map((t) => esc(t)).join("<br>")}</div>` : ""}${meldungen.length ? `<div class="hinweis">${meldungen.map((t) => esc(t)).join("<br>")}</div>` : ""}${(o.befunde || []).map((b) => { const h = hinweise.get(b.id); return `<div class="befund${h && h.antwort?.zu ? " erledigt" : ""}${h && h.antwort?.status === "spaeter" ? " zurueck" : ""}" data-key="${esc(b.id)}"><div class="b-kopf">${h ? this._hHaken(h) : ""}${this._schwere(b.schwere)}<b>${esc(b.titel)}</b>${this._czMit([`pl-${b.id}`], `ordnung:${b.titel}`, `hinweis:${b.id}`)}<span class="chip">${b.anzahl}</span>${b.ausgenommen ? `<span class="klein">· ${b.ausgenommen} bewusst so gelassen</span>` : ""}</div><p>${esc(b.text)}</p>
         ${this._plHandOffen(b) ? "" : this._befundDoks(b)}
         ${(b.gruppen || []).length ? `<ul class="klein gruppen">${b.gruppen.map((g, i) => this._gruppe(b, g, i)).join("")}</ul>` : ""}
         ${(b.eintraege || []).length ? this._plLeer(b) : (b.namen || []).length ? `<div class="klein">${b.namen.map(esc).join(", ")}</div>` : ""}${b.aktion ? this._plKnopf(b) : ""}${this._plHandPanel(b)}${this._plPanel(b)}${h ? this._antwortText(h) : ""}${this._bereichWg(`ordnung:${b.titel}`, `Paperless aufräumen: ${b.titel}`, ".befund")}${h ? this._antwortKnoepfe(h) : ""}</div>`; }).join("") || `<div class="leer klein">Alles ordentlich.</div>`}${this._plErledigt(o)}${this._plVerwaltet(o)}
@@ -4944,7 +5031,7 @@ class PebsStromWasserKarte extends HTMLElement {
     const d = this._d; const fr = d.fristen || [];
     const heute = new Date().toISOString().slice(0, 10);
     let teil = `${this._zeitleiste(fr)}<div class="liste-tab">${fr.map((f) => `<div class="frist-zeile ${f.datum < heute ? "vorbei" : ""} ${f.wichtig ? "wichtig" : ""}"><div class="f-datum">${datum(f.datum)}<small>${f.datum >= heute ? `in ${tageBis(f.datum)} Tagen` : "vorbei"}</small></div>
-      <div><ha-icon icon="${BEREICH_ICON[f.bereich] || "mdi:calendar"}"></ha-icon> <b>${esc(f.titel)}</b>${f.text ? `<div class="klein">${esc(f.text)}</div>` : ""}${PebsWeitergeben.knoepfe(this, { id: `frist:${f.datum}:${f.titel}`, titel: `Frist ${datum(f.datum)}: ${f.titel}`, aufgabe: f.titel, text: f.text || "", frist: String(f.datum || "").slice(0, 10), quelle: HERKUNFT, tags: ["Haus"] }, { kompakt: true })}</div></div>`).join("") || `<div class="leer klein">Keine Fristen.</div>`}</div>
+      <div><ha-icon icon="${BEREICH_ICON[f.bereich] || "mdi:calendar"}"></ha-icon> <b>${esc(f.titel)}</b>${this._cz(`frist:${f.datum}:${f.titel}`)}${f.text ? `<div class="klein">${esc(f.text)}</div>` : ""}${PebsWeitergeben.knoepfe(this, { id: `frist:${f.datum}:${f.titel}`, titel: `Frist ${datum(f.datum)}: ${f.titel}`, aufgabe: f.titel, text: f.text || "", frist: String(f.datum || "").slice(0, 10), quelle: HERKUNFT, tags: ["Haus"] }, { kompakt: true })}</div></div>`).join("") || `<div class="leer klein">Keine Fristen.</div>`}</div>
       <div class="klein">Alle Fristen stehen auch im Kalender „peBs Strom &amp; Wasser Fristen“.</div>`;
     const docs = d.dokumente || [];
     if (d.finanzguru) teil += `<div class="klein">Finanzguru-Export: ${esc(d.finanzguru.datei || "")} vom ${datum(d.finanzguru.stand)} · ${d.finanzguru.buchungen || 0} Buchungen aus ${(d.finanzguru.konten || []).length} Konten – Grundsteuer, Rundfunk, Wasser, Strom und Einspeisung laut Konto.</div>`;

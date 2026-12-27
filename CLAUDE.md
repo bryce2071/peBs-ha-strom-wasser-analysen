@@ -167,6 +167,20 @@
   „peBs Menü-Zahlen“ (ab 2.0.3, `bereiche: true`) alle `.g-zahl` der Karte grau.
   Die Klasse nicht `.zahl` nennen – das färbt „peBs Menü-Zahlen“ grau.
 
+## Fragen an Claude als orange Zahl (ab 1.27.0, Regel für alle peBs-Karten mit „Claude fragen“)
+
+- Wunsch des Nutzers (27.12.2026): Alles, was er in Home Assistant in ein Claude-Feld eingibt, bekommt eine orange Zahl
+  und zählt in jedem Bereich mit, wo das geht – vom Absenden, bis die Antwort gesehen ist.
+- Der Baustein „Weitergeben“ (gleich in allen peBs-Karten, Stand peBs Assistent 1.97.0) schickt beim Fragen den Reiter
+  mit (`pebsReiter()` der Karte) und hat die Helfer `claudeAnzahl` (je Eintrag, Schlüssel wie bei
+  `PebsWeitergeben.knoepfe`), `claudeJeReiter` (Fragen ohne oder mit unbekanntem Reiter zählen beim angegebenen Reiter,
+  so ergeben die Reiter zusammen alle Fragen der Karte), `claudeZahl` (orange mit Sprechblase, `.pebs-claude-zahl`) und
+  `claudeNeu` (in `set hass`: neu zeichnen, wenn sich die Zahlen ändern). Daten: `sensor.pebs_assistent_in_arbeit`,
+  Attribute `claude_schluessel` und `claude_reiter`. peBs Menü-Zahlen färbt die Zahl grau, wenn „Fragen an Claude“ der
+  Karte nicht mitzählt.
+- Hier (alle drei Karten aus derselben Klasse): `_cz(...ids)` bzw. `_czMit(roh, ...ids)` (zusätzlich fertige Schlüssel: Aufträge „Claude räumt auf“ der Paperless-Ordnung `pl-<Befund>`). Reiter nur in der Haus-Karte, je Reiter nur Fragen mit genau diesem Reiter (`claudeReiter`) – Fragen ohne Reiter sind meist Aufträge der Paperless-Ordnung und gehören dorthin. Einträge: Hinweise (`hinweis:`), Befunde der Paperless-Ordnung (`ordnung:<Titel>`, `hinweis:<Befund>`, `pl-<Befund>`), Vorsorge (`vorsorge:`), Fristen (`frist:<Datum>:<Titel>`). Bereiche: Hinweis-Gruppen je Wichtigkeit, „Das Wichtigste jetzt“, Zurückgestellt/Erledigt, „Was sich aufräumen lässt“. Hilfe: erster Punkt von `bedienung` („Wichtig zu wissen“ aller drei Karten).
+- Neue Einträge mit „Claude fragen“ bekommen die Zahl ebenso, neue Bereiche die Summe ihrer Einträge.
+
 ## Position halten (gemeinsamer Baustein)
 
 - `PebsPosition` steht vor den übrigen gemeinsamen Bausteinen und ist in allen peBs-Karten gleich (zuletzt aus peBs
