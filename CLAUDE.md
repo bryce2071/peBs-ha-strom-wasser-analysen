@@ -326,3 +326,6 @@
   `async_beantworten`). Die Karte zeigt „erledigt · von Claude“ schon seit 1.26.0 (`s.von`).
 - Karte: `_hinweisWg` gibt nicht abgeschlossenen Hinweisen `erledigen` mit; Hilfe im Satz `weitergeben(…)` unter „Wichtig
   zu wissen“ („Claude hakt mit ab (neu in 1.27)“). Test: `test_claude_hakt_hinweis_ab`.
+- Bekannter Fehler (gefunden 27.12.2026, offen): `strom.zaehlerstaende` ordnet einen Stand mit verdeckter Nummer („****95“)
+  nur einem Zähler zu, der schon **frühere** Stände hat. Kommt die volle Nummer erst später, entstehen zwei Zähler und der
+  Zählerwechsel wird nicht mehr erkannt. Bis zur Behebung solche Stände von Hand ohne Nummer eintragen.
