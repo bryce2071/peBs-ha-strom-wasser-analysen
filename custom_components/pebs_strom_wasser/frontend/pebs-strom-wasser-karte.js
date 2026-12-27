@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.24.0";
+const VERSION = "1.24.1";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -2935,7 +2935,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "<b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> unter jeder Grundsteuer (je Objekt) und jedem Hinweis.",
       ],
       vorsorge: [
-        "<b>Zahlen (neu in 1.22):</b> Oben steht, wie sich die offenen Hinweise auf Wichtig, Prüfen, Tipp und Info aufteilen – antippen springt zum farbigen Bereich. Die Zahlen sind grau, weil sie links bei „Finanzen“ nicht mitzählen.",
+        "<b>Zahlen (neu in 1.22):</b> Oben steht, wie sich die offenen Hinweise auf Wichtig, Prüfen, Tipp und Info aufteilen – antippen springt zum farbigen Bereich. Zusammen ergeben sie die Zahl oben am Tab. Orange (neu in 1.24.1) heißt: zählt links bei „Finanzen“ mit; schaltest du das im Balken über der Karte aus, werden sie grau.",
         "Checkliste: Testament, Vorsorgevollmacht, Patientenverfügung, Sorgerechts- und Betreuungsverfügung, digitaler Nachlass und mehr – erkannt nur an Titeln; abhaken und Notizen gehen von Hand.",
         "Wer ohne Testament erbt, die wichtigsten Begriffe, ein <b>Erbschaftsteuer-Rechner</b> mit Freibeträgen, Versorgungsfreibetrag und Familienheim sowie Schritte und Fristen im Erbfall.",
         "Unter jedem aufgeklappten Vorsorge-Punkt und jedem Begriff: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> (Tag #Vorsorge).",
@@ -3239,8 +3239,8 @@ class PebsStromWasserKarte extends HTMLElement {
     return (this._d?.hinweise || []).filter((h) => h.offen && h.bereich === bereich);
   }
 
-  // Orange zählt links im Menü mit, grau (Erbe & Vorsorge, Paperless-Ordnung) nicht
-  _zahl(n) { return `<span class="g-zahl${this._haus ? "" : " grau"}" title="${n} offen">${n}</span>`; }
+  // Orange zählt links im Menü mit; ausgeschaltete Bereiche färbt „peBs Menü-Zahlen“ grau (ab 1.24.1)
+  _zahl(n) { return `<span class="g-zahl" title="${n} offen">${n}</span>`; }
 
   _hinweisGruppen(bereich) {
     const offen = this._offeneHinweise(bereich);
@@ -4860,7 +4860,6 @@ class PebsStromWasserKarte extends HTMLElement {
       .gruppe > h3 { display: flex; align-items: center; gap: 8px; font-size: 17px; margin: 0 0 8px; } .gruppe > h3 ha-icon { --mdc-icon-size: 22px; color: var(--f); flex: none; }
       .gruppe > .befund { background: var(--flaeche); margin: 8px 0 0; } .gruppe > .klein { margin-top: 8px; }
       .g-zahl { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; font-size: 12px; font-weight: 600; line-height: 1; flex: none; background: var(--accent-color, #ff9800); color: var(--text-accent-color, #fff); }
-      .g-zahl.grau { background: color-mix(in srgb, var(--ink2) 20%, transparent); color: var(--ink); }
       .g-summe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 10px 0; font-size: 14px; } .g-gesamt { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; } .g-plus { color: var(--ink2); }
       .g-chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); background: color-mix(in srgb, var(--f) ${dunkel ? 16 : 11}%, var(--flaeche)); border: 1px solid color-mix(in srgb, var(--f) 40%, transparent); border-radius: 18px; padding: 5px 10px; }
       .g-chip ha-icon { --mdc-icon-size: 18px; color: var(--f); }

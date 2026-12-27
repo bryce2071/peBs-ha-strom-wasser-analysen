@@ -92,7 +92,9 @@
   auf jeder Ebene ergibt die Summe die Zahl darüber. Keine Zahl neben der Kartenüberschrift, wenn es Reiter gibt.
 - Hier: `.tab .g-zahl` (Summe = `sensor.pebs_strom_wasser_offene_hinweise`; „peBs Menü-Zahlen“ in
   `www/peBs-menue-zahlen/` liest genau diesen Selektor), `_summeOben` (Aufteilung), `section.gruppe` je Schwere in
-  `_hinweise`. Der Reiter „Überblick“ bekommt keine Zahl (sonst doppelt). Orange = zählt im Menü, `.grau` = nicht.
+  `_hinweise`. Der Reiter „Überblick“ bekommt keine Zahl (sonst doppelt). Orange = zählt im Menü.
+  Ab 1.24.1 auch in Erbe & Vorsorge und Paperless-Ordnung; ist der Unterpunkt dort ausgeschaltet, färbt
+  „peBs Menü-Zahlen“ (ab 2.0.3, `bereiche: true`) alle `.g-zahl` der Karte grau.
   Die Klasse nicht `.zahl` nennen – das färbt „peBs Menü-Zahlen“ grau.
 
 ## Position halten (gemeinsamer Baustein)
