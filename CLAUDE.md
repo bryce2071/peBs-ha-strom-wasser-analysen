@@ -51,9 +51,9 @@
 - Wo die Karten liegen (eingerichtet am 13.12.2026): Haus-Karte im Dashboard Finanzen, Tab „Strom & Wasser“
   (`dashboard-finanzen/strom-wasser`), „peBs Erbe & Vorsorge“ als eigener Tab direkt danach
   (`dashboard-finanzen/erbe-vorsorge`), „peBs Paperless-Ordnung“ im Dashboard „Persönlicher Assistent“
-  (`pebs-assistent/paperless-ordnung`). Die eingeklappten Erklärungen („Neu in 1.11“) nennen diese Orte – zieht ein
-  Tab um, dort mitändern. Offen: Seit 24.12.2026 liegt der Tab „Ordnerstruktur“ im Dashboard „Sonstiges“, die
-  Erklärung „… (neben „Ordnerstruktur“)“ in der Haus- und der Paperless-Karte stimmt so nicht mehr.
+  (`pebs-assistent/paperless-ordnung`, geprüft am 27.12.2026: dritter Tab nach „Persönlicher Assistent“ und
+  „FRITZ!Box“). Die eingeklappten Erklärungen („Neu in 1.11“) nennen diese Orte – zieht ein Tab um, dort mitändern.
+  Ab 1.25.1 ohne „neben „Ordnerstruktur““: Der Tab „Ordnerstruktur“ liegt seit 24.12.2026 im Dashboard „Sonstiges“.
 - Ändert sich das Auslesen so, dass alte Ergebnisse falsch wären: `LESER_VERSION` in `const.py` erhöhen – dann werden alle Dokumente neu gelesen.
 - Drive-Ordner ab 1.10.0 zentral: `ablageorte.py` (gleiche Datei in peBs Kontoauszüge, Versicherungen und
   Krankenkassenleistungen – dort mitziehen) fragt `pebs_ordnerstruktur.ablageorte` nach den Ordnern der Themen in
