@@ -137,7 +137,9 @@ Energie-Dashboard mit Langzeitstatistik. Börsenpreise kommen von Energy-Charts 
 Befund mit allen Dokumenten in `dokumente`), `tarif_eintragen`, `zaehlerstand_eintragen`,
 `abrechnung_eintragen` (Strom, Wasser, Gas, Einspeisung), `grundsteuer_eintragen` (auch: Finanzguru-Abbuchung einem
 Objekt zuordnen), `hinweis_beantworten` (ab 1.26.0 mit den Zuständen von „Zu tun“ im peBs Assistenten: offen, zu_pruefen,
-zu_klaeren, wartet, spaeter mit Tag, erledigt, hat_sich_erledigt, abgelehnt, ignoriert, notiz), `checkliste_setzen`, `probelauf` (Text testweise auslesen),
+zu_klaeren, wartet, spaeter mit Tag, erledigt, hat_sich_erledigt, abgelehnt, ignoriert, notiz), `eintrag_erledigt`
+(ab 1.27.0, ruft der peBs Assistent auf: Claude hakt einen Hinweis ab, wenn du in der Rückfrage sagst, dass er für
+dich erledigt ist – mit `rueckgaengig` wieder wie davor), `checkliste_setzen`, `probelauf` (Text testweise auslesen),
 `paperless_zusammenfuehren` (fast gleiche Korrespondenten, Dokumenttypen oder Tags zusammenführen: `art`
 `korrespondent`/`typ`/`tag`, `von` eine oder mehrere Schreibweisen, `nach` der Eintrag, der bleibt – Name oder
 Kennung wie `#12` –, `probelauf` zeigt nur, was passieren würde; nur für Administratoren), `paperless_pruefen`

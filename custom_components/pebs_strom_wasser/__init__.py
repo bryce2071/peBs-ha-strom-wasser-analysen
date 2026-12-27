@@ -30,6 +30,7 @@ from .const import (
     DIENST_VERBUND_KORREKTUR,
     DIENST_VERBUND_EINTRAEGE,
     DIENST_VERBUND_STATUS,
+    DIENST_EINTRAG_ERLEDIGT,
     VERBUND_STATUS,
     AUFRAEUMEN_AKTIONEN,
     CHECKLISTE_STATUS,
@@ -191,6 +192,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         return await _uebersicht(hass).async_verbund_status(d["id"], d["status"], d.get("von") or "",
                                                             d.get("von_name"))
 
+    async def _eintrag_erledigt(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        return await _uebersicht(hass).async_eintrag_erledigt(d["ziel"], d["auftrag"], d["grund"], d["antwort"],
+                                                              d["rueckgaengig"], d["ziele"])
+
     async def _antwort(call: ServiceCall) -> ServiceResponse:
         return await _uebersicht(hass).async_beantworten(call.data["hinweis_id"], call.data["antwort"],
                                                         call.data.get("notiz"), spaeter=call.data.get("spaeter"))
@@ -274,6 +280,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         vol.Required("id"): cv.string, vol.Required("status"): vol.In(VERBUND_STATUS),
         vol.Optional("von", default=""): cv.string, vol.Optional("von_name"): cv.string,
         vol.Optional("notiz"): cv.string}), optional)
+    anmelden(DIENST_EINTRAG_ERLEDIGT, _eintrag_erledigt, vol.Schema({  # ab 1.27.0, ruft der peBs Assistent auf
+        vol.Required("ziel"): vol.All(cv.string, vol.Length(min=1, max=160)),
+        vol.Optional("auftrag", default=""): vol.All(cv.string, vol.Length(max=40)),
+        vol.Optional("grund", default=""): vol.All(cv.string, vol.Length(max=500)),
+        vol.Optional("antwort", default=""): vol.All(cv.string, vol.Length(max=1000)),
+        vol.Optional("rueckgaengig", default=False): cv.boolean,
+        vol.Optional("ziele", default=list): vol.All(cv.ensure_list, vol.Length(max=20),
+                                                     [vol.All(cv.string, vol.Length(max=160))]),
+    }, extra=vol.REMOVE_EXTRA), optional)
     anmelden(DIENST_CHECKLISTE, _checkliste, SCHEMA_CHECKLISTE, optional)
     anmelden(DIENST_PROBELAUF, _probelauf, SCHEMA_PROBE, SupportsResponse.ONLY)
     anmelden(DIENST_ZUSAMMENFUEHREN, _zusammenfuehren, SCHEMA_ZUSAMMEN, optional)

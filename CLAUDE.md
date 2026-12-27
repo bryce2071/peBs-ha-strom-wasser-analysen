@@ -282,5 +282,21 @@
 - Unter der letzten beantworteten Rückfrage aus „Claude fragen“ steht „Antworten“ – das Feld öffnet sich genau dort
   (`fragenFormular(karte, k, auf)`), gesendet über `pebs_assistent.frage` mit `antwort_auf`; Claude sieht dabei Frage
   und Antwort davor. Erklärung zugeklappt in der Hilfe („Claude antworten (neu in 1.19)“). Abhaken durch Claude
-  (`erledigen` → `<domain>.eintrag_erledigt`, peBs Assistent ab 1.68.0) gibt diese Karte nicht mit – ohne ändert sich
-  nichts. Den Baustein in allen peBs-Karten gleich halten (Vorlage: eine aktuelle Karte, z. B. peBs Kontoauszüge).
+  (`erledigen` → `<domain>.eintrag_erledigt`, peBs Assistent ab 1.68.0) gibt diese Karte ab 1.27.0 bei nicht
+  abgeschlossenen Hinweisen mit (siehe „Claude hakt Hinweise ab“). Den Baustein in allen peBs-Karten gleich halten
+  (Vorlage: eine aktuelle Karte, z. B. peBs Kontoauszüge).
+
+## Claude hakt Hinweise ab (ab 1.27.0)
+
+- Wunsch des Nutzers (20./27.12.2026): Rückfragen und Einträge in anderen Bereichen soll Claude selbst als erledigt
+  markieren, nicht er. Dienst `eintrag_erledigt` (`koordinator.async_eintrag_erledigt`; ziel `hinweis:<id>`, auftrag,
+  grund, antwort, rueckgaengig, ziele → ok, text, ziele), aufgerufen nur vom peBs Assistenten (`kern._eintrag_erledigen`,
+  ab 1.68.0), wenn Claude eine Rückfrage aus „Claude fragen“ mit `erledigt: true` speichert.
+- Baut auf den Zuständen von 1.26.0 auf (`hinweise.py` bleibt unverändert, gleiche Datei wie in peBs Kontoauszüge):
+  abgehakt wird jeder nicht abgeschlossene Hinweis (`stand.zu` false, auch „zu prüfen“ oder „später“) mit
+  {status erledigt, von „claude“, auftrag, notiz „Von Claude abgehakt – deine Antwort: …“ (eine Notiz davor vorne),
+  frueher = die Antwort davor}. Zurück nur, solange status erledigt, von claude und auftrag passen – dann steht
+  `frueher` wieder da (ohne: Antwort weg). Beides über `_antwort_ersetzen` (neu rechnen, an die Zentrale melden wie
+  `async_beantworten`). Die Karte zeigt „erledigt · von Claude“ schon seit 1.26.0 (`s.von`).
+- Karte: `_hinweisWg` gibt nicht abgeschlossenen Hinweisen `erledigen` mit; Hilfe im Satz `weitergeben(…)` unter „Wichtig
+  zu wissen“ („Claude hakt mit ab (neu in 1.27)“). Test: `test_claude_hakt_hinweis_ab`.
