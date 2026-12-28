@@ -87,6 +87,9 @@
   `strom._maske` dem vollen Zähler zu. Fehlt der Endstand einer Einspeiseabrechnung, rechnet `_einspeise_staende` ihn aus.
 - Zählerfotos liest die Integration nicht selbst: einmalig über `pebs_assistent.werte_lesen` lesen lassen und mit
   `zaehlerstand_eintragen` eintragen, Herkunft und Unsicheres ins Feld `notiz`.
+- Zählerstand vom Foto (ab peBs Assistent 1.103.0): Dessen Kasten „Was steht drauf?“ ruft `zaehlerstand_eintragen` mit
+  fester Kennung `assistent_<Dokument>` auf (id, sparte, stand, datum, notiz; `loeschen` bei Rückgängig) – ändern sich
+  Dienst oder Felder, dort (`kern._zaehler_melden`) mitziehen.
 - Einbautag unbekannt: `wechsel_annehmen` schätzt ihn aus der ersten Ablesung des neuen Zählers (Start bei 0) – ab 1.28.1
   auch, wenn weitere folgen; dann aber nur, wenn die Lücke seit dem alten Zähler nicht schon zur Hälfte durch Rechnungen
   oder Vergleichszähler gefüllt ist. Verdeckte Nummern („****78“) ordnet `strom.zaehlerstaende` ab 1.28.1 auch einem

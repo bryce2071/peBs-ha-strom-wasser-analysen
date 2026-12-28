@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.33.1";
+const VERSION = "1.33.2";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -3008,6 +3008,7 @@ class PebsStromWasserKarte extends HTMLElement {
       "<b>Nach einem Neustart (neu in 1.21.2):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
       "<b>Verbindung getrennt (neu in 1.28.2):</b> Bricht die Verbindung zur NAS oder zu Paperless ab, wird es gleich noch zweimal versucht. Klappt es auch dann nicht, holt die Integration zehn Minuten später von selbst alles noch einmal, höchstens dreimal.",
       "<b>Gemeinde &amp; Versorger (neu in 1.29):</b> Was nur für den eigenen Ort gilt – Gemeinde, örtlicher Versorger mit seinen Schreibweisen in Rechnungen, Hebesatz der Grundsteuer, Grundversorgung zum Vergleich, die Pauschale für § 14a Modul 1 und die Wassergebühren – steht nicht mehr fest in der Integration, sondern unter Einstellungen › Geräte &amp; Dienste › peBs Strom &amp; Wasser › Konfigurieren › „Gemeinde &amp; Versorger“. Leere Felder: kein Vergleich mit der Grundversorgung, § 14a ohne Betrag, Wassergebühren nur aus der letzten Abrechnung, Hebesatz aus dem Grundsteuerbescheid.",
+      "<b>Zählerstand vom Foto (neu in 1.33.2):</b> Konnte der Text auf einem Zählerfoto nicht erkannt werden, trägst du den Stand im Persönlichen Assistenten direkt unter dem Bild ein (Kasten „Was steht drauf?“, peBs Assistent ab 1.103). Er steht danach hier beim passenden Zähler, Quelle „von Hand“ – ändern oder rückgängig machen am Dokument im Assistenten.",
       "<b>Tarif-Check (neu in 1.30):</b> Eigener Reiter nach „Strom“. Jede Woche steht dort, ob sich ein anderer Festpreis-Tarif oder ein dynamischer Tarif lohnen würde – mit Grund, Rechenweg und dem Wechselfenster aus deinem Vertrag. Die Angebote recherchiert Claude jeden Sonntagabend (geplante Aufgabe „Stromtarif-Check“) und trägt sie mit dem Dienst tarifcheck_eintragen ein. Eine orange Zahl gibt es nur, wenn ein Wechsel jetzt geht und sich lohnt oder die Kündigungsfrist naht. Der frühere Hinweis „Fester Tarif war günstiger als ein dynamischer“ entfällt dafür; „Fest oder dynamisch?“ im Reiter Strom ist jetzt die Kurzfassung. Seit 1.31 steht oben im Reiter groß, ab wann ein Wechsel geht und wann du den neuen Vertrag am besten abschließt; Angebote, deren Preis kaum aufgehen kann, sind als „wirkt zu günstig“ markiert und zählen nicht als bestes Angebot.",
       "<b>Sachliche Übersicht mit Quellen</b> – keine Rechts-, Steuer- oder Energieberatung. Richtwerte, Tarife und Steuersätze stehen mit Stand und Quelle in der Integration.",
       "Die Zahlen kommen von selbst aus Rechnungen, Verträgen und Bescheiden in Paperless-ngx, Synology Drive und dem Mailpostfach, dazu die Zähler aus dem Energie-Dashboard und – falls vorhanden – der neueste Finanzguru-Export („laut Konto“). „Aktualisieren“ holt Dokumente, Mails und Preise sofort.",
