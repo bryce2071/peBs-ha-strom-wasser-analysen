@@ -332,6 +332,56 @@ paperless_aufraeumen:
       selector:
         object:
 
+tarifcheck_eintragen:
+  fields:
+    angebote:
+      selector:
+        object:
+    rahmen:
+      selector:
+        object:
+    notiz:
+      selector:
+        text:
+          multiline: true
+    quellen:
+      selector:
+        object:
+    stand:
+      selector:
+        date:
+    ersetzen:
+      default: true
+      selector:
+        boolean:
+    von:
+      example: "claude"
+      selector:
+        text:
+
+tarifcheck_einstellen:
+  fields:
+    smart_meter:
+      selector:
+        select:
+          options: [ja, nein, unbekannt]
+    schwelle_eur:
+      selector:
+        number:
+          min: 0
+          max: 2000
+          step: any
+          unit_of_measurement: €
+          mode: box
+    auto_kwh_h:
+      selector:
+        number:
+          min: 1
+          max: 22
+          step: any
+          unit_of_measurement: kWh
+          mode: box
+
 verbund_dokumente:
   fields:
     bezuege:

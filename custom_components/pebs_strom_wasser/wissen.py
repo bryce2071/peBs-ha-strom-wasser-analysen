@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-STAND_WISSEN = "2026-12-05"
+STAND_WISSEN = "2026-12-28"
 
 # Quellen: Schlüssel → (Titel, Adresse, Stand)
 Q: dict[str, tuple[str, str, str]] = {
@@ -18,9 +18,24 @@ Q: dict[str, tuple[str, str, str]] = {
                 "https://www.gesetze-im-internet.de/enwg_2005/__41.html", "2026-12"),
     "bgb_309": ("§ 309 Nr. 9 BGB – Laufzeit bei Dauerschuldverhältnissen",
                 "https://www.gesetze-im-internet.de/bgb/__309.html", "2026-12"),
-    "stromsteuer_2027": ("Bundesregierung: Stromsteuer sinkt zum 1. Januar 2027 auf 0,1 ct/kWh",
+    "stromsteuer_2027": ("Bundesregierung: Stromsteuer sinkt zum 1. Januar 2027 auf 0,1 ct/kWh (Bundesrat am "
+                         "18.12.2026 gebilligt, befristet bis Ende 2027)",
                          "https://www.bundesregierung.de/breg-de/aktuelles/stromsteuer-spritpreisdeckel-2461514",
                          "2026-12"),
+    # Tarif-Check (ab 1.30.0)
+    "umlagen": ("Übertragungsnetzbetreiber (netztransparenz.de): Umlagen 2027 – KWKG 0,451, Offshore 1,143, Aufschlag "
+                "für besondere Netznutzung 2,027 ct/kWh netto (2026: 0,446 / 0,941 / 1,559)",
+                "https://www.netztransparenz.de", "2026-10"),
+    "imsys_pog": ("Bundesnetzagentur: Kosten und Preisobergrenzen für intelligente Messsysteme",
+                  "https://www.bundesnetzagentur.de/DE/Vportal/Energie/Metering/_faq/Kosten_table.html", "2026-12"),
+    "enwg_41a": ("§ 41a EnWG – lastvariable, tageszeitabhängige und dynamische Stromtarife",
+                 "https://www.gesetze-im-internet.de/enwg_2005/__41a.html", "2026-12"),
+    "verivox_dynamisch": ("Verivox-Analyse: dynamische Stromtarife günstiger als die Grundversorgung, aber teurer als "
+                          "Festpreistarife (1. Halbjahr 2026)",
+                          "https://www.verivox.de/strom/nachrichten/analyse-dynamische-stromtarife-guenstiger-als-"
+                          "grundversorgung-aber-teurer-als-festpreistarife-1121622/", "2026-07"),
+    "eeg_19": ("§ 19 EEG – Zahlungsanspruch für Strom aus Speichern (gemischter Betrieb)",
+               "https://www.gesetze-im-internet.de/eeg_2014/__19.html", "2026-12"),
     "enwg_14a": ("§ 14a EnWG – steuerbare Verbrauchseinrichtungen (Wärmepumpe, Wallbox)",
                  "https://www.gesetze-im-internet.de/enwg_2005/__14a.html", "2026-12"),
     "bnetza_14a": ("Bundesnetzagentur: Netzentgeltreduzierung für steuerbare Verbrauchseinrichtungen",
@@ -107,6 +122,31 @@ STROM = {
     "schlussrechnung_wochen": {"wert": 6, "quelle": "enwg_40c"},
     "guthaben_wochen": {"wert": 2, "quelle": "enwg_40c"},
     "mwst": 0.19,
+}
+
+# Tarif-Check (ab 1.30.0): bundesweite Preisbestandteile je Jahr, netto in ct/kWh. Örtliche Werte (Netzentgelt,
+# Konzessionsabgabe, Messstelle, Grundversorgung) stehen nie hier, sondern kommen aus der Recherche (gespeichert in HA).
+TARIF = {
+    # KWKG-Umlage + Offshore-Netzumlage + Aufschlag für besondere Netznutzung (Letztverbraucher bis 1 GWh)
+    "umlagen_ct": {2025: 2.651, 2026: 2.946, 2027: 3.621},
+    "umlagen_teile": {2025: {"kwkg": 0.277, "offshore": 0.816, "netznutzung": 1.558},
+                      2026: {"kwkg": 0.446, "offshore": 0.941, "netznutzung": 1.559},
+                      2027: {"kwkg": 0.451, "offshore": 1.143, "netznutzung": 2.027}},
+    # Stromsteuer: 2027 befristet 0,1 ct (Haushaltsbegleitgesetz 2027), danach nach heutigem Recht wieder 2,05 ct
+    "stromsteuer_ct": {2025: 2.05, 2026: 2.05, 2027: 0.10, 2028: 2.05},
+    # Preisobergrenzen Messstellenbetrieb (brutto im Jahr): intelligentes Messsystem bei mehr als 10.000 bis
+    # 20.000 kWh, mit § 14a-Gerät oder 7 bis 15 kWp PV je 50 €; moderne Messeinrichtung 25 €
+    "imsys_jahr_brutto": 50.0, "mme_jahr_brutto": 25.0,
+    # Ersatz, solange die Recherche noch kein dynamisches Angebot eingetragen hat
+    "muster_dynamisch": {
+        "id": "muster", "anbieter": "Günstigster dynamischer Tarif laut Verivox (Juni 2026)", "tarif": "",
+        "art": "dynamisch", "gp_monat": 5.99, "aufschlag_ct": 0.87, "enthaelt_netz": False, "spot_mwst": True,
+        "quelle": "https://www.verivox.de/strom/nachrichten/analyse-dynamische-stromtarife-guenstiger-als-"
+                  "grundversorgung-aber-teurer-als-festpreistarife-1121622/",
+        "quelle_name": "Verivox", "geprueft": "2026-07",
+        "hinweis": "Nur ein Muster (0,731 ct/kWh und 5,03 €/Monat netto Zusatzkosten) – die wöchentliche Recherche "
+                   "trägt echte Angebote ein."},
+    "quellen": ["umlagen", "stromsteuer_2027", "imsys_pog", "verivox_dynamisch"],
 }
 
 # EEG-Vergütung (Teileinspeisung) für Anlagen mit Inbetriebnahme Februar bis Juli 2024, ct/kWh netto

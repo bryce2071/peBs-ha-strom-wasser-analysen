@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_strom_wasser"
 NAME = "peBs Strom & Wasser"
-VERSION = "1.29.1"
+VERSION = "1.30.0"
 REPO = "https://github.com/bryce2071/peBs-strom-wasser-kostentracking"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -129,6 +129,8 @@ DIENST_PROBELAUF = "probelauf"
 DIENST_ZUSAMMENFUEHREN = "paperless_zusammenfuehren"
 DIENST_PRUEFEN = "paperless_pruefen"  # „Nochmals prüfen“: Paperless-Übersicht sofort neu (ab 1.15.0)
 DIENST_AUFRAEUMEN = "paperless_aufraeumen"  # unbenutzte Tags/Typen, „So lassen“ (ab 1.15.0)
+DIENST_TARIFCHECK_EINTRAGEN = "tarifcheck_eintragen"  # ab 1.30.0: Recherche der Woche (Claude)
+DIENST_TARIFCHECK_EINSTELLEN = "tarifcheck_einstellen"  # ab 1.30.0: Smart Meter, Schwelle (Karte)
 AUFRAEUMEN_AKTIONEN = ("pruefen", "loeschen", "behalten", "nicht_behalten", "wiederherstellen", "ausnehmen",
                        "einbeziehen")
 ORDNUNG_ARTEN = ("korrespondent", "typ", "tag")

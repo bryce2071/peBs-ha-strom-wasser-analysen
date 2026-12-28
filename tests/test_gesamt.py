@@ -154,7 +154,7 @@ def test_hinweise_vollstaendig_und_eindeutig(ergebnis):
     hs = ergebnis["hinweise"]
     assert len({h["id"] for h in hs}) == len(hs)
     for h in hs:
-        assert h["bereich"] in {"strom", "energie", "wasser", "abgaben", "vorsorge", "ordnung"}
+        assert h["bereich"] in {"strom", "energie", "wasser", "abgaben", "tarif", "vorsorge", "ordnung"}
         assert h["schwere"] in {"hoch", "mittel", "niedrig", "info"} and h["titel"] and h["text"]
     ids = {h["id"] for h in hs}
     assert "vorsorge_digital" in ids
@@ -181,7 +181,7 @@ def test_kennzahlen_passen_zusammen(ergebnis):
     assert kz["wasser_kosten_jahr"] == ergebnis["wasser"]["prognose"]["kosten_jahr"]
     assert kz["grundsteuer_jahr"] == ergebnis["abgaben"]["grundsteuer"]["summe_jahr"] == 283.36
     assert kz["hauskosten_monat"] == ergebnis["abgaben"]["hauskosten"]["summe_monat"]
-    haus = {"strom", "energie", "wasser", "abgaben"}
+    haus = {"strom", "energie", "wasser", "abgaben", "tarif"}  # „tarif“ ab 1.30.0 (Reiter Tarif-Check)
     assert kz["hinweise_offen"] == sum(1 for h in ergebnis["hinweise"] if h["offen"] and h["bereich"] in haus)
     assert kz["naechste_frist"]["datum"] >= HEUTE
     assert ergebnis["dynamisch"]["monate"] and ergebnis["ordnung"]["anzahl"] == 5

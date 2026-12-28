@@ -668,6 +668,58 @@
           "description": "When undoing: the entries ticked off back then."
         }
       }
+    },
+    "tarifcheck_eintragen": {
+      "name": "Tariff check: enter research",
+      "description": "Stores the weekly research (for Claude): electricity offers (fixed, variable or dynamic), local network charges per year, default supply, futures market, section 14a module 3, a note and sources. The tariff check is recalculated afterwards.",
+      "fields": {
+        "angebote": {
+          "name": "Offers",
+          "description": "List of offers. Per offer: art (fest, variabel, dynamisch), anbieter, tarif, ap_ct and gp_monat (gross), bonus_eur, preisgarantie_monate, laufzeit_monate, kuendigungsfrist, vorkasse, max_kwh, plz_geprueft, quelle (link), geprueft (date), hinweis; dynamic: aufschlag_ct (gross, without network charges) or aufschlag_netto_ct, enthaelt_netz."
+        },
+        "rahmen": {
+          "name": "Framework",
+          "description": "netzbetreiber; jahre per year with netz_ap_ct, netz_gp_jahr, konzession_ct, messstelle_jahr (net), quelle, stand; grundversorgung with ap_ct, gp_monat (gross), name, stand, quelle; terminmarkt with base_eur_mwh, jahr, quelle, stand; modul3 with nt_ct, st_ct, ht_ct, zeiten, quelle; imsys_jahr_brutto."
+        },
+        "notiz": {
+          "name": "Note",
+          "description": "Short market assessment in two or three sentences."
+        },
+        "quellen": {
+          "name": "Sources",
+          "description": "List with titel, url and stand – or plain links."
+        },
+        "stand": {
+          "name": "Date",
+          "description": "Day of the research (default: today)."
+        },
+        "ersetzen": {
+          "name": "Replace",
+          "description": "Replace all previous offers (default). Off: merge by id."
+        },
+        "von": {
+          "name": "By",
+          "description": "Who did the research (default: claude)."
+        }
+      }
+    },
+    "tarifcheck_einstellen": {
+      "name": "Tariff check: settings",
+      "description": "Settings of the tariff check: smart meter installed, savings per year from which a switch counts as worthwhile, and how much the car can charge per hour. Empty resets to the default.",
+      "fields": {
+        "smart_meter": {
+          "name": "Smart meter",
+          "description": "ja, nein or unbekannt. Without a smart meter the dynamic tariff includes the extra metering cost."
+        },
+        "schwelle_eur": {
+          "name": "Threshold",
+          "description": "Savings per year from which a switch counts as worthwhile (default 50 €)."
+        },
+        "auto_kwh_h": {
+          "name": "Car charging power",
+          "description": "Maximum kWh the car charges in one hour (default 10)."
+        }
+      }
     }
   }
 }

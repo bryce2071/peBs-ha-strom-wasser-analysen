@@ -30,6 +30,13 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
   alten Lieferanten mit Frist (§ 40c EnWG) und geschätztem Guthaben; Stromsteuer-Senkung 2027; § 14a EnWG Modul 1;
   Wechselfenster; Vergleich mit der Grundversorgung; **fest oder dynamisch?** – der eigene Stundenverbrauch mit
   Börsenpreisen nachgerechnet; Angebotsrechner.
+- **Tarif-Check** (ab 1.30.0, eigener Tab): Lohnt sich ein anderer Stromtarif? Recherchierte Festpreis-Angebote
+  (1. Jahr mit Bonus, danach ohne) gegen den eigenen Vertrag, Wechselfenster aus Laufzeit und Kündigungsfrist, dazu
+  der **dynamische Tarif** Stunde für Stunde mit örtlichen Netzentgelten, Umlagen, Stromsteuer, Grundgebühren und
+  Smart-Meter-Kosten – für die letzten 12 Monate, die letzten 4 Wochen und mit Terminmarktpreisen; misst eine Wallbox,
+  auch mit Laden in den günstigsten Nachtstunden. Jeder Schritt mit Rechenweg, ein Wochenbericht je Kalenderwoche,
+  Hinweise nur, wenn ein Wechsel jetzt geht und sich lohnt. Die Angebote trägt eine wöchentliche Recherche mit dem
+  Dienst `tarifcheck_eintragen` ein (örtliche Werte nur dort, nie im Code).
 - **Zählerstände:** aus Rechnungen, Ablesebelegen und Portalansichten; der heutige Stand wird mit der
   Home-Assistant-Statistik fortgeschrieben (nur Differenzen – es spielt keine Rolle, welchen Zähler HA misst).
 - **Zähler 1.8.0, 2.8.0 und Wasser** (ab 1.21.0, je ein eigener Tab): alle Ablesungen aus Rechnungen,
@@ -135,6 +142,7 @@ Energie-Dashboard mit Langzeitstatistik. Börsenpreise kommen von Energy-Charts 
 | `sensor.pebs_strom_wasser_sparpotenzial` | Summe der bezifferten Hinweise |
 | `sensor.pebs_strom_wasser_offene_hinweise` | offene Hinweise rund ums Haus (Attribute: `wichtig`, `titel`, getrennt `erbe_vorsorge` und `paperless_ordnung`) |
 | `sensor.pebs_strom_wasser_naechste_frist` / `_vorsorge` / `_status` | Überblick, Vorsorge-Stand (Attribut `offene_hinweise`) |
+| `sensor.pebs_strom_wasser_tarif_check` | Ergebnis des Tarif-Checks (ab 1.30.0; Attribute: bestes Angebot, Ersparnis, dynamischer Tarif, Wechsel ab) |
 | `button.pebs_strom_wasser_aktualisieren` | Dokumente, Mails und Preise jetzt neu holen |
 | `calendar.pebs_strom_wasser_fristen` | alle Fristen als Kalender |
 
@@ -152,7 +160,11 @@ dich erledigt ist – mit `rueckgaengig` wieder wie davor), `checkliste_setzen`,
 Kennung wie `#12` –, `probelauf` zeigt nur, was passieren würde; nur für Administratoren), `paperless_pruefen`
 (Paperless-Übersicht neu lesen und die Befunde sofort neu zählen, ab 1.15.0), `paperless_aufraeumen` (ab 1.15.0, nur
 für Administratoren: unbenutzte Tags/Typen `pruefen`, `loeschen` – einzeln mit `art` tag/typ und `id` oder `alle` –,
-`behalten`, `nicht_behalten`, `wiederherstellen`; Dokumente eines Befunds `ausnehmen` bzw. `einbeziehen`).
+`behalten`, `nicht_behalten`, `wiederherstellen`; Dokumente eines Befunds `ausnehmen` bzw. `einbeziehen`),
+`tarifcheck_eintragen` (ab 1.30.0, nur für Administratoren: Recherche der Woche – `angebote` fest, variabel oder
+dynamisch, `rahmen` mit örtlichen Netzentgelten je Jahr, Grundversorgung, Terminmarkt und § 14a Modul 3, `notiz`,
+`quellen`; ohne `angebote` bleiben die bisherigen stehen), `tarifcheck_einstellen` (ab 1.30.0: `smart_meter`,
+`schwelle_eur`, `auto_kwh_h`).
 
 ## Datenschutz
 

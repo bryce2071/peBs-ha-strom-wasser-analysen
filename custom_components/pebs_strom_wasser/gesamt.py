@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
-from . import abgaben, auswertung, energie, markt, ordnung, statistik, strom, vorsorge, wasser, wissen, zaehler
+from . import (abgaben, auswertung, energie, markt, ordnung, statistik, strom, tarifcheck, vorsorge, wasser, wissen,
+               zaehler)
 from .hilfen import d
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def belege_aus(daten: dict[str, Any]) -> list[dict[str, Any]]:
@@ -71,6 +75,18 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
     hs = auswertung.hinweise(s, en, w, ab, v, o, dyn, heute, opt, k.get("preis_helfer"))
     if versorger or ab["grundsteuer"].get("erstattungen"):
         hs += auswertung.konto_hinweise(s, w, ab, export)
+    # Tarif-Check (ab 1.30.0): Festpreis-Angebote und dynamischer Tarif mit Rechenweg – ein Fehler darin soll die
+    # übrige Auswertung nicht stoppen
+    q = ha.get("quellen") or {}
+    try:
+        tc = tarifcheck.bewerten(s, ha.get("stunden_bezug") or {}, ha.get("stunden_wallbox"), spot,
+                                 daten.get("tarifcheck"), opt, heute, k.get("tz"),
+                                 (en.get("wallbox") or {}).get("kwh_12m"),
+                                 {"pv": bool(q.get("pv")), "wp": bool(q.get("wp_strom")), "wallbox": bool(q.get("wallbox"))})
+        hs += tarifcheck.hinweise(tc, heute)
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.exception("Tarif-Check fehlgeschlagen")
+        tc = {"fehler": f"{type(err).__name__}: {err}", "heute": heute}
     auswertung.antworten_anwenden(hs, daten.get("antworten") or {}, heute)
     fr = auswertung.fristen(s, en, w, ab, heute)
     kz = auswertung.kennzahlen(s, en, w, ab, v, o, hs, fr, heute)
@@ -84,7 +100,7 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
         "finanzguru": {"stand": export.get("stand"), "datei": str(export.get("pfad") or "").rsplit("/", 1)[-1],
                        "buchungen": export.get("anzahl"), "konten": [x.get("name") for x in export.get("konten") or []]}
         if export else None,
-        "vorsorge": v, "ordnung": o, "dynamisch": dyn, "dokumente": dokumente[:200],
+        "vorsorge": v, "ordnung": o, "dynamisch": dyn, "tarifcheck": tc, "dokumente": dokumente[:200],
         "eingaben": {x: e.get(x) for x in ("tarife", "zaehler", "abrechnungen", "grundsteuer")},
         "quellen_ha": ha.get("quellen"), "tabellen": wissen.tabellen_fuer_karte(ab["grundsteuer"].get("hebesatz")),
         "texte": {"strom": wissen.STROM_TIPPS,

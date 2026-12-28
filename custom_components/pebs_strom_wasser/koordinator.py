@@ -18,7 +18,8 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import ablageorte, auslesen, finanzguru, gesamt, hinweise, markt, ordnung, quellen, verbindung, verbund
+from . import (ablageorte, auslesen, finanzguru, gesamt, hinweise, markt, ordnung, quellen, tarifcheck, verbindung,
+               verbund)
 from .const import (
     VERBUND_EREIGNIS,
     VERBUND_ZENTRALE,
@@ -100,6 +101,9 @@ LEER: dict[str, Any] = {
     "ordnung_behalten": [],
     "ordnung_geloescht": [],
     "ordnung_ausnahmen": {},
+    # Tarif-Check (ab 1.30.0): Recherche von Claude (Dienst tarifcheck_eintragen), Einstellungen aus der Karte
+    # (tarifcheck_einstellen) und ein Wochenbericht je Kalenderwoche
+    "tarifcheck": {"markt": {}, "einstellungen": {}, "berichte": []},
 }
 ORDNUNG_GELOESCHT_MAX = 30
 ORDNUNG_AUSNAHMEN_MAX = 500  # Dokumente je Befund
@@ -156,6 +160,9 @@ class Uebersicht:
                 daten[k] = v
         for k, v in _leer()["eingaben"].items():
             daten["eingaben"].setdefault(k, v)
+        for k, v in _leer()["tarifcheck"].items():
+            if not isinstance(daten["tarifcheck"].get(k), type(v)):
+                daten["tarifcheck"][k] = v
         hinweise.umstellen(daten["antworten"])  # Antworten bis 1.25 (art) → Zustände von „Zu tun“ (ab 1.26.0)
         self.daten = daten
 
@@ -238,7 +245,7 @@ class Uebersicht:
             kontext = self._kontext()
             schnappschuss = copy.deepcopy({k: self.daten[k] for k in (
                 "belege", "eingaben", "antworten", "inventar", "inventar_zeit", "ordnung_behalten", "ordnung_geloescht",
-                "ordnung_ausnahmen")})
+                "ordnung_ausnahmen", "tarifcheck")})
             spot = {int(k): v for k, v in (self.daten.get("spot") or {}).items()}
             try:
                 ergebnis = await self.hass.async_add_executor_job(self._berechnen, kontext, schnappschuss, self.ha,
@@ -250,6 +257,7 @@ class Uebersicht:
                 async_dispatcher_send(self.hass, SIGNAL_NEU)
                 return {"status": "fehler", "meldungen": meldungen}
             self._historie(ergebnis)
+            self._tarif_bericht(ergebnis)
             self.ergebnis = ergebnis
             await self._preis_sync(ergebnis, meldungen)
             self.status.update({"zustand": "ok", "letzter_lauf": dt_util.now().isoformat(timespec="seconds"),
@@ -401,18 +409,26 @@ class Uebersicht:
                         m = monate.setdefault(zeit.strftime("%Y-%m"), {})
                         m[gruppe] = round(m.get(gruppe, 0.0) + max(0.0, float(zeile["change"])), 3)
         stunden = self.ha.get("stunden_bezug") or {}
+        stunden_wallbox = self.ha.get("stunden_wallbox") or {}
         if mit_stunden and q["bezug"]:
             stat = await get_instance(self.hass).async_add_executor_job(
-                statistics_during_period, self.hass, jetzt - dt.timedelta(days=370), None, set(q["bezug"]), "hour",
-                {"energy": "kWh"}, {"change"})
-            stunden = {}
-            for eid in q["bezug"]:
-                for zeile in stat.get(eid) or []:
-                    if zeile.get("change") is None:
-                        continue
-                    beginn = zeile["start"]
-                    h = int(beginn if isinstance(beginn, (int, float)) else beginn.timestamp())
-                    stunden[h] = stunden.get(h, 0.0) + max(0.0, float(zeile["change"]))
+                statistics_during_period, self.hass, jetzt - dt.timedelta(days=370), None,
+                set(q["bezug"]) | set(q["wallbox"]), "hour", {"energy": "kWh"}, {"change"})
+
+            def je_stunde(ids: list[str]) -> dict[int, float]:
+                aus: dict[int, float] = {}
+                for eid in ids:
+                    for zeile in stat.get(eid) or []:
+                        if zeile.get("change") is None:
+                            continue
+                        beginn = zeile["start"]
+                        h = int(beginn if isinstance(beginn, (int, float)) else beginn.timestamp())
+                        aus[h] = aus.get(h, 0.0) + max(0.0, float(zeile["change"]))
+                return aus
+
+            stunden = je_stunde(q["bezug"])
+            # ab 1.30.0 für den Tarif-Check: Wann lädt das Auto? (Laden in den günstigsten Nachtstunden)
+            stunden_wallbox = je_stunde(q["wallbox"])
         zaehler_tage = self.ha.get("zaehler_tage") or {}
         if mit_stunden:
             try:
@@ -427,8 +443,9 @@ class Uebersicht:
             stand = self._zustand_zahl(q["bezug"][0])
             if stand is not None:
                 zaehler = {"stand": round(stand, 1), "datum": self._heute(), "entity": q["bezug"][0]}
-        return {"monate": monate, "stunden_bezug": stunden, "zaehler_strom": zaehler, "quellen": q,
-                "preis_helfer": q.get("preis_helfer"), "zaehler_tage": zaehler_tage}
+        return {"monate": monate, "stunden_bezug": stunden, "stunden_wallbox": stunden_wallbox,
+                "zaehler_strom": zaehler, "quellen": q, "preis_helfer": q.get("preis_helfer"),
+                "zaehler_tage": zaehler_tage}
 
     async def _zaehler_tage(self, ids: dict[str, str | None]) -> dict[str, dict[str, Any]]:
         """Stand am Ende jedes Tages (Langzeitstatistik, bis fünf Jahre) je Zähler, heute der aktuelle Stand."""
@@ -755,6 +772,33 @@ class Uebersicht:
                                                                    "grundsteuer_jahr", "hauskosten_monat",
                                                                    "hinweise_offen")}
         ergebnis["verlauf"] = dict(sorted(self.daten["verlauf"].items())[-60:])
+
+    def _tarif_bericht(self, ergebnis: dict[str, Any]) -> None:
+        """Tarif-Check (ab 1.30.0): ein Bericht je Kalenderwoche – der neueste Stand der Woche gilt."""
+        tc = ergebnis.get("tarifcheck") or {}
+        speicher = self.daten["tarifcheck"]
+        speicher["berichte"] = tarifcheck.berichte_aktualisieren(speicher.get("berichte"), tc.get("kurz"))
+        tc["berichte"] = list(speicher["berichte"])
+
+    async def async_tarifcheck_eintragen(self, eingabe: dict[str, Any]) -> dict[str, Any]:
+        """Dienst ``tarifcheck_eintragen`` (ab 1.30.0): Claude trägt die Recherche der Woche ein (Angebote, örtliche
+        Preisbestandteile, Grundversorgung, Terminmarkt, Notiz, Quellen). Danach wird neu gerechnet (ohne Abruf)."""
+        erg = tarifcheck.markt_pruefen(eingabe, self.daten["tarifcheck"].get("markt"), self._heute())
+        if not erg["uebernommen"] and eingabe.get("angebote") and eingabe.get("ersetzen", True):
+            return {"ok": False, "verworfen": erg["verworfen"],
+                    "text": "Kein Angebot übernommen – die bisherigen bleiben stehen."}
+        self.daten["tarifcheck"]["markt"] = erg["markt"]
+        await self.async_aktualisieren("Tarif-Check: Recherche eingetragen", holen=False)
+        tc = self.ergebnis.get("tarifcheck") or {}
+        return {"ok": True, "uebernommen": erg["uebernommen"], "verworfen": erg["verworfen"],
+                "stand": erg["markt"]["stand"], "kurz": tc.get("kurz"), "fehler": tc.get("fehler")}
+
+    async def async_tarifcheck_einstellen(self, eingabe: dict[str, Any]) -> dict[str, Any]:
+        """Dienst ``tarifcheck_einstellen`` (ab 1.30.0, Karte): Smart Meter, Schwelle, Ladeleistung des Autos."""
+        neu = tarifcheck.einstellungen_pruefen(eingabe, self.daten["tarifcheck"].get("einstellungen"))
+        self.daten["tarifcheck"]["einstellungen"] = neu
+        await self.async_aktualisieren("Tarif-Check: Einstellungen", holen=False)
+        return {"ok": True, "einstellungen": neu}
 
     # ------------------------------------------------------------------ Eingaben (Dienste)
 

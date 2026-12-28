@@ -44,6 +44,8 @@ from .const import (
     DIENST_PROBELAUF,
     DIENST_PRUEFEN,
     DIENST_TARIF,
+    DIENST_TARIFCHECK_EINSTELLEN,
+    DIENST_TARIFCHECK_EINTRAGEN,
     DIENST_ZAEHLER,
     DIENST_ZUSAMMENFUEHREN,
     DOMAIN,
@@ -110,6 +112,21 @@ SCHEMA_AUFRAEUMEN = vol.Schema({
 })
 # bereich: nur diesen Teil des Ergebnisses (z. B. „ordnung“ für Claude im Chat) – leer = alles für die Karte
 SCHEMA_DATEN = vol.Schema({vol.Optional("bereich"): cv.string})
+# Tarif-Check (ab 1.30.0): Recherche der Woche von Claude; geprüft wird in tarifcheck.markt_pruefen
+SCHEMA_TARIFCHECK = vol.Schema({
+    vol.Optional("angebote", default=list): vol.All(cv.ensure_list, vol.Length(max=60), [dict]),
+    vol.Optional("rahmen"): vol.Any(None, dict),
+    vol.Optional("notiz"): vol.Any(None, vol.All(cv.string, vol.Length(max=2000))),
+    vol.Optional("quellen", default=list): vol.All(cv.ensure_list, vol.Length(max=40), [vol.Any(cv.string, dict)]),
+    vol.Optional("stand"): vol.Any(None, cv.string),
+    vol.Optional("ersetzen", default=True): cv.boolean,
+    vol.Optional("von"): vol.Any(None, vol.All(cv.string, vol.Length(max=40))),
+})
+SCHEMA_TARIFCHECK_EIN = vol.Schema({
+    vol.Optional("smart_meter"): vol.Any(None, vol.In(["ja", "nein", "unbekannt"])),
+    vol.Optional("schwelle_eur"): _ZAHL,
+    vol.Optional("auto_kwh_h"): _ZAHL,
+})
 
 
 def _uebersicht(hass: HomeAssistant) -> Uebersicht:
@@ -259,6 +276,18 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def _verbund_korrektur(call: ServiceCall) -> ServiceResponse:
         return await _uebersicht(hass).async_verbund_korrektur(dict(call.data))
 
+    async def _tarifcheck_eintragen(call: ServiceCall) -> ServiceResponse:
+        """Tarif-Check (ab 1.30.0): Claude trägt die Recherche der Woche ein – nur Administratoren."""
+        await _nur_admin(call)
+        _datum_pruefen(call.data, "stand")
+        return await _uebersicht(hass).async_tarifcheck_eintragen(dict(call.data))
+
+    async def _tarifcheck_einstellen(call: ServiceCall) -> ServiceResponse:
+        try:
+            return await _uebersicht(hass).async_tarifcheck_einstellen(dict(call.data))
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+
     def anmelden(name: str, funktion: Any, schema: vol.Schema | None, antwort: SupportsResponse) -> None:
         hass.services.async_register(DOMAIN, name, funktion, schema=schema, supports_response=antwort)
 
@@ -294,6 +323,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     anmelden(DIENST_ZUSAMMENFUEHREN, _zusammenfuehren, SCHEMA_ZUSAMMEN, optional)
     anmelden(DIENST_PRUEFEN, _pruefen, None, optional)
     anmelden(DIENST_AUFRAEUMEN, _aufraeumen, SCHEMA_AUFRAEUMEN, optional)
+    anmelden(DIENST_TARIFCHECK_EINTRAGEN, _tarifcheck_eintragen, SCHEMA_TARIFCHECK, optional)
+    anmelden(DIENST_TARIFCHECK_EINSTELLEN, _tarifcheck_einstellen, SCHEMA_TARIFCHECK_EIN, optional)
     return True
 
 

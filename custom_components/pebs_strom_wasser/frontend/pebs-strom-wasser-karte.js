@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.29.1";
+const VERSION = "1.30.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -84,18 +84,19 @@ const statusWahl = (st, spaeter = "") => [
   ["noch zu tun", [...AUFGABE_STATUS.filter(([k]) => !STATUS_ABSCHLUSS.includes(k)), ["spaeter", st === "spaeter" && spaeter ? `später – ab ${tagText(spaeter)}` : "später …"]]],
   ["abschließen", AUFGABE_STATUS.filter(([k]) => STATUS_ABSCHLUSS.includes(k))],
 ].map(([titel, liste]) => `<optgroup label="${titel}">${liste.map(([k, n]) => `<option value="${k}" ${k === st ? "selected" : ""}>${n}</option>`).join("")}</optgroup>`).join("");
-const BEREICH_ICON = { strom: "mdi:lightning-bolt", energie: "mdi:solar-power-variant", wasser: "mdi:water", abgaben: "mdi:home-city", vorsorge: "mdi:shield-home", ordnung: "mdi:folder-search" };
+const BEREICH_ICON = { strom: "mdi:lightning-bolt", tarif: "mdi:scale-balance", energie: "mdi:solar-power-variant", wasser: "mdi:water", abgaben: "mdi:home-city", vorsorge: "mdi:shield-home", ordnung: "mdi:folder-search" };
 const VORSORGE_TEXT = { gefunden: "gefunden", erledigt: "erledigt", offen: "offen", nicht_relevant: "nicht relevant" };
 // Tabs der Haus-Karte. Erbe & Vorsorge und die Paperless-Ordnung haben seit 1.11.0 eigene Karten (KARTEN).
 const TABS = [
   ["uebersicht", "Überblick", "mdi:view-dashboard-outline"], ["strom", "Strom", "mdi:lightning-bolt-outline"],
+  ["tarif", "Tarif-Check", "mdi:scale-balance"],
   ["energie", "Heizung & PV", "mdi:solar-power-variant-outline"], ["wasser", "Wasser", "mdi:water-outline"],
   ["z180", "1.8.0 Bezug", "mdi:transmission-tower-import"], ["z280", "2.8.0 Einspeisung", "mdi:transmission-tower-export"],
   ["zwasser", "Wasserzähler", "mdi:gauge"],
   ["abgaben", "Grundsteuer & Abgaben", "mdi:home-city-outline"], ["fristen", "Fristen", "mdi:calendar-clock"],
 ];
 // Hinweise, die in die Haus-Karte gehören (wie HAUS_BEREICHE in auswertung.py)
-const HAUS_BEREICHE = ["strom", "energie", "wasser", "abgaben"];
+const HAUS_BEREICHE = ["strom", "energie", "wasser", "abgaben", "tarif"];
 // Die drei Karten: welcher Inhalt, welche Überschrift. Die Haus-Karte hat Tabs, die beiden anderen zeigen nur ihren Bereich.
 const KARTEN = {
   haus: { titel: "Strom, Wasser &amp; Haus" },
@@ -2999,6 +3000,7 @@ class PebsStromWasserKarte extends HTMLElement {
       "<b>Nach einem Neustart (neu in 1.21.2):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
       "<b>Verbindung getrennt (neu in 1.28.2):</b> Bricht die Verbindung zur NAS oder zu Paperless ab, wird es gleich noch zweimal versucht. Klappt es auch dann nicht, holt die Integration zehn Minuten später von selbst alles noch einmal, höchstens dreimal.",
       "<b>Gemeinde &amp; Versorger (neu in 1.29):</b> Was nur für den eigenen Ort gilt – Gemeinde, örtlicher Versorger mit seinen Schreibweisen in Rechnungen, Hebesatz der Grundsteuer, Grundversorgung zum Vergleich, die Pauschale für § 14a Modul 1 und die Wassergebühren – steht nicht mehr fest in der Integration, sondern unter Einstellungen › Geräte &amp; Dienste › peBs Strom &amp; Wasser › Konfigurieren › „Gemeinde &amp; Versorger“. Leere Felder: kein Vergleich mit der Grundversorgung, § 14a ohne Betrag, Wassergebühren nur aus der letzten Abrechnung, Hebesatz aus dem Grundsteuerbescheid.",
+      "<b>Tarif-Check (neu in 1.30):</b> Eigener Reiter nach „Strom“. Jede Woche steht dort, ob sich ein anderer Festpreis-Tarif oder ein dynamischer Tarif lohnen würde – mit Grund, Rechenweg und dem Wechselfenster aus deinem Vertrag. Die Angebote recherchiert Claude jeden Sonntagabend (geplante Aufgabe „Stromtarif-Check“) und trägt sie mit dem Dienst tarifcheck_eintragen ein. Eine orange Zahl gibt es nur, wenn ein Wechsel jetzt geht und sich lohnt oder die Kündigungsfrist naht. Der frühere Hinweis „Fester Tarif war günstiger als ein dynamischer“ entfällt dafür; „Fest oder dynamisch?“ im Reiter Strom ist jetzt die Kurzfassung.",
       "<b>Sachliche Übersicht mit Quellen</b> – keine Rechts-, Steuer- oder Energieberatung. Richtwerte, Tarife und Steuersätze stehen mit Stand und Quelle in der Integration.",
       "Die Zahlen kommen von selbst aus Rechnungen, Verträgen und Bescheiden in Paperless-ngx, Synology Drive und dem Mailpostfach, dazu die Zähler aus dem Energie-Dashboard und – falls vorhanden – der neueste Finanzguru-Export („laut Konto“). „Aktualisieren“ holt Dokumente, Mails und Preise sofort.",
       "Zählerstände aus Home Assistant zählen im Bereich Strom nur als Differenz seit der letzten Ablesung – welchen Zähler Home Assistant misst, spielt also keine Rolle. In den Zähler-Bereichen (1.8.0, 2.8.0, Wasserzähler) gilt der Stand des Sensors selbst, wenn er mit deinen Ablesungen übereinstimmt.",
@@ -3008,7 +3010,7 @@ class PebsStromWasserKarte extends HTMLElement {
       `<b>Ordner in Synology Drive (neu in 1.10):</b> Welche Ordner gelesen werden, sagt peBs Ordnerstruktur – Strom &amp; Gas, Heizung &amp; Energie, Nebenkosten &amp; Gemeinde, Kauf &amp; Grundbuch sowie Recht &amp; Vorsorge (für die Karte Erbe &amp; Vorsorge) aus ihrer angelegten Struktur, in allen Bereichen (z. B. „Meine Dateien“ und ein gemeinsamer Ordner). Hat ein Bereich noch keine Struktur (etwa ein gemeinsamer Ordner vor dem Aufräumen), nennt peBs Ordnerstruktur dort die vorhandenen Ordner, die zu diesen Themen passen; Ordner mit unklarem Inhalt bleiben außen vor. Benennst oder verschiebst du dort einen dieser Ordner, liest diese Integration von selbst den neuen. Eigene Ordner aus den Einstellungen kommen dazu; ohne peBs Ordnerstruktur sucht sie wie bisher selbst. Ordner, die es nicht mehr gibt, werden übersprungen und oben als Meldung genannt.${this._driveOrdnerText()}`,
       "Jeder Hinweis hat eine Quelle und lässt sich als erledigt, ignoriert oder mit Notiz beantworten. Alle Fristen stehen auch im Kalender „peBs Strom &amp; Wasser Fristen“.",
       ...bedienung,
-      weitergeben("Unter jedem Hinweis, dem Stromvertrag und der Prognose, der Schlussrechnung, „Fest oder dynamisch?“, jeder Grundsteuer und jeder Frist"),
+      weitergeben("Unter jedem Hinweis, dem Stromvertrag und der Prognose, der Schlussrechnung, „Fest oder dynamisch?“, dem Ergebnis, den Angeboten und dem dynamischen Tarif im Tarif-Check, jeder Grundsteuer und jeder Frist"),
       "<b>Ansicht bleibt stehen (neu in 1.18):</b> Was du antippst, bleibt an seiner Stelle auf dem Bildschirm – auch wenn die Karte neu zeichnet oder kurz lädt. Verschwindet es (etwa weil es erledigt ist), rückt das Nächste an seinen Platz. Aufgeklapptes rollt nur so weit ins Bild, dass sein Anfang zu sehen ist – nie mehr von selbst ganz nach oben. Sobald du selbst rollst, hält die Karte nichts mehr fest.",
     ]);
   }
@@ -3036,10 +3038,21 @@ class PebsStromWasserKarte extends HTMLElement {
         "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Abgeschlossene (erledigt, nichts zu tun, nein, ignoriert) und zurückgestellte zählen nicht mit.",
         "Verträge mit Lieferant, Tarif, Arbeits- und Grundpreis, Bonus, Preisgarantie, Kündigungsfrist und letztem Kündigungstag; Lieferanten im Zeitverlauf und Preisstufen aus den Rechnungen.",
         "Verbrauch und Kosten je Kalenderjahr: Rechnungen werden nach Verbrauch aufgeteilt, Lücken mit dem Preis des jeweiligen Tages geschätzt. Dazu Prognose, <b>Abschlag-Check</b> und die erwartete Schlussrechnung des alten Lieferanten.",
-        "„Fest oder dynamisch?“ rechnet deinen Stundenverbrauch mit Börsenpreisen nach; „Angebot prüfen“ vergleicht ein Angebot mit dem jetzigen Tarif.",
+        "„Fest oder dynamisch?“ ist seit 1.30 die Kurzfassung des Reiters „Tarif-Check“ (dort mit Angeboten, Wechselfenster und Rechenweg); „Angebot prüfen“ vergleicht ein Angebot mit dem jetzigen Tarif.",
         "Grundversorgung zum Vergleich und die Pauschale für § 14a Modul 1 kommen seit 1.29 aus den Einstellungen („Gemeinde &amp; Versorger“) – leer bleibt der Vergleich weg.",
         "Zählerstand und Tarif lassen sich unten von Hand eintragen oder korrigieren.",
         "<b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> unter dem aktuellen Vertrag, der Prognose (mit Abschlag-Check), jeder Schlussrechnung, „Fest oder dynamisch?“ und jedem Hinweis – z. B. „Lohnt sich ein Wechsel?“ an Claude.",
+      ],
+      tarif: [
+        "<b>Tarif-Check (neu in 1.30):</b> Jede Woche steht hier, ob sich ein anderer Stromtarif lohnen würde – links die Festpreis-Tarife, rechts der dynamische Tarif, jeweils mit Grund. Die Angebote für deine Postleitzahl recherchiert Claude jeden Sonntagabend und trägt sie hier ein; gerechnet wird bei jedem Lauf neu.",
+        "<b>Festpreis:</b> Jedes Angebot mit deinem Jahresverbrauch gerechnet – 1. Jahr mit Bonus, danach ohne. „Lohnt sich“ heißt: Ein echter Festpreis (Preisgarantie, keine Vorkasse, kein Höchstverbrauch unter deinem) ist mindestens so viel günstiger, wie unter „Einstellungen“ steht (Standard 50 € im Jahr). Dein Vertrag zählt mit dem Arbeitspreis ab 2027 (Stromsteuer gesenkt) – so wie die neuen Angebote.",
+        "<b>Wechselfenster:</b> Aus deinem Vertrag (Beginn, Laufzeit, Kündigungsfrist). Am besten im grünen Bereich der Zeitleiste einen neuen Vertrag abschließen – der neue Anbieter kündigt für dich. Eine orange Zahl gibt es nur, wenn ein Wechsel jetzt geht und sich lohnt, und ab sechs Wochen vor dem letzten Kündigungstag.",
+        "<b>Dynamischer Tarif:</b> Dein Netzbezug Stunde für Stunde aus dem Energie-Dashboard mal Börsenpreis, dazu Netzentgelt, Konzessionsabgabe, Umlagen, Stromsteuer, Aufschlag des Anbieters und Grundgebühren – für die letzten 12 Monate, die letzten 4 Wochen und, wenn recherchiert, mit den Terminmarktpreisen fürs nächste Jahr. Misst eine Wallbox, rechnet der Check so, dass das Auto nachts nur in den günstigsten Stunden lädt (evcc kann das), und zeigt daneben den Wert ohne Verschieben. Tage ohne Stundenwerte werden aus dem Jahresverbrauch geschätzt.",
+        "<b>Rechenweg:</b> Zugeklappt unter den Angeboten und dem dynamischen Tarif – Schritt für Schritt mit allen Zahlen. „Was ich alles berücksichtige“ sagt, was einfließt und was nicht: PV und Einspeisung, Laufzeit, Bonus, Stromsteuer 2027, Smart Meter, § 14a Modul 1 und 3, Hausspeicher.",
+        "<b>Verlauf:</b> Ein Eintrag je Kalenderwoche – so siehst du, wie sich die Angebote und der dynamische Tarif entwickeln. Ab drei Wochen auch als Linie.",
+        "<b>Einstellungen:</b> Smart Meter vorhanden (sonst rechnet der dynamische Tarif die Mehrkosten des Messsystems ein), ab welcher Ersparnis „lohnt sich“ gilt und wie viel das Auto je Stunde laden kann.",
+        "Sachliche Rechnung, keine Energie- oder Finanzberatung. Vor einem Abschluss Preis und Bedingungen beim Anbieter für deine Postleitzahl und deinen Verbrauch prüfen.",
+        "Unter dem Ergebnis, den Angeboten, dem dynamischen Tarif und jedem Hinweis: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>.",
       ],
       energie: [
         "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Abgeschlossene (erledigt, nichts zu tun, nein, ignoriert) und zurückgestellte zählen nicht mit.",
@@ -3231,6 +3244,10 @@ class PebsStromWasserKarte extends HTMLElement {
       setze(["ap_ct_brutto", "gp_monat_brutto", "bonus_eur", "laufzeit_monate", "kuendigungsfrist_monate", "abschlag_eur"], true);
       if (!daten.lieferant || !daten.beginn) return fehlt("Bitte Lieferant und Beginn angeben.");
       return speichern("tarif_eintragen", "Tarif gespeichert.");
+    }
+    if (art === "tarifcheck") { // ab 1.30.0: Smart Meter, Schwelle, Ladeleistung des Autos
+      setze(["smart_meter"]); setze(["schwelle_eur", "auto_kwh_h"], true);
+      return speichern("tarifcheck_einstellen", "Einstellungen gespeichert – der Tarif-Check rechnet neu.");
     }
     if (art === "grundsteuer") {
       setze(["objekt", "abbuchung", "notiz"]); setze(["jahresbetrag", "flaeche", "bodenrichtwert", "hebesatz", "anteil"], true);
@@ -3854,22 +3871,13 @@ class PebsStromWasserKarte extends HTMLElement {
     if (monate.length > 2) {
       teil += `<h3>Netzbezug je Monat</h3>${this._saeulen({ labels: monate.map((m) => monat(m.monat)), kurz: (x) => fmtZahl(x, 0), lang: (x) => kwh(x), reihen: [{ name: "Netzbezug", farbe: this._f("strom"), werte: monate.map((m) => m.bezug || 0) }], tipZusatz: (i) => (monate[i].kosten_bezug ? `<br>≈ ${eur0(monate[i].kosten_bezug)}` : "") })}`;
     }
-    const dyn = d.dynamisch;
-    if (dyn) {
-      const ms = dyn.monate || [];
-      teil += `<h3>Fest oder dynamisch?</h3><p class="klein">Ihr stündlicher Netzbezug an ${dyn.tage} Tagen, für die Stundenwerte und Börsenpreise vorliegen – einmal zum festen Preis (${ct(dyn.ap_fix_ct)}), einmal zum Börsenpreis + ${ct(dyn.aufschlag_ct)} Aufschlag und ${eur0(dyn.grundpreis)} Grundpreis. Ihr Lastprofil zahlt ${dyn.profilfaktor ? `${fmtZahl(dyn.profilfaktor * 100, 0)} %` : "–"} des mittleren Börsenpreises.</p>
-        ${this._saeulen({ labels: ms.map((m) => monat(m.monat)), gruppiert: true, reihen: [{ name: "fester Tarif", farbe: this._f("strom"), werte: ms.map((m) => m.fix) }, { name: "dynamisch", farbe: this._f("einspeisung"), werte: ms.map((m) => m.dynamisch) }] })}
-        ${this._legende([["fester Tarif", this._f("strom")], ["dynamischer Tarif", this._f("einspeisung")]])}
-        <div class="klein">Hochgerechnet aufs Jahr: dynamisch ${dyn.hochgerechnet_jahr < 0 ? `<span class="runter">${eur0(-dyn.hochgerechnet_jahr)} günstiger</span>` : `<span class="rauf">${eur0(dyn.hochgerechnet_jahr)} teurer</span>`} – ohne Verschieben von Laden und Heizen. Günstigste Stunden: ${(dyn.guenstigste_stunden || []).map((h) => `${h} Uhr`).join(", ")}.</div>
-        ${this._saeulen({ labels: (dyn.je_stunde || []).map((x) => String(x.stunde)), hoehe: 170, kurz: (x) => fmtZahl(x, 0), lang: (x) => `${fmtZahl(x, 1)} ct netto`, reihen: [{ name: "Börsenpreis Ø", farbe: this._f("pv"), werte: (dyn.je_stunde || []).map((x) => Math.max(0, x.spot_ct)) }] })}
-        <div class="klein">Mittlerer Börsenpreis je Tagesstunde (ct/kWh netto). ${this._quellen([d.quellen?.spot].filter(Boolean)).replace('<div class="quellen">', "").replace("</div>", "")}</div>
-        ${PebsWeitergeben.knoepfe(this, { id: "strom:dynamisch", titel: "Strom: fester oder dynamischer Tarif?", quelle: HERKUNFT, tags: ["Haus"], text: [
-          `Stündlicher Netzbezug an ${dyn.tage} Tagen – fest ${ct(dyn.ap_fix_ct)} gegen Börsenpreis + ${ct(dyn.aufschlag_ct)} Aufschlag und ${eur0(dyn.grundpreis)} Grundpreis.`,
-          dyn.profilfaktor ? `Das Lastprofil zahlt ${fmtZahl(dyn.profilfaktor * 100, 0)} % des mittleren Börsenpreises.` : "",
-          `Hochgerechnet aufs Jahr: dynamisch ${dyn.hochgerechnet_jahr < 0 ? `${eur0(-dyn.hochgerechnet_jahr)} günstiger` : `${eur0(dyn.hochgerechnet_jahr)} teurer`} – ohne Verschieben von Laden und Heizen.`,
-          (dyn.guenstigste_stunden || []).length ? `Günstigste Stunden: ${dyn.guenstigste_stunden.map((h) => `${h} Uhr`).join(", ")}.` : "",
-          ms.length ? `Je Monat (fest / dynamisch):\n${ms.map((m) => `• ${monat(m.monat)}: ${eur0(m.fix)} / ${eur0(m.dynamisch)}`).join("\n")}` : "",
-        ].filter(Boolean).join("\n") })}`;
+    // ab 1.30.0: Kurzfassung des Reiters „Tarif-Check“ (dort mit Netzentgelten, Smart Meter, Auto und Rechenweg)
+    const tcx = d.tarifcheck;
+    if (tcx && tcx.vertrag) {
+      const fe = tcx.fest || {}; const dz = tcx.dynamisch || {};
+      teil += `<h3>Fest oder dynamisch?</h3><div class="karte"><p class="klein"><b>Festpreis:</b> ${esc(fe.text || "–")}</p><p class="klein"><b>Dynamisch:</b> ${esc(dz.text || "–")}</p>
+        <button class="knopf flach" data-aktion="zu-tab" data-ziel="tarif"><ha-icon icon="mdi:scale-balance"></ha-icon><span>Zum Tarif-Check mit Rechenweg</span></button>
+        ${PebsWeitergeben.knoepfe(this, { id: "strom:dynamisch", titel: "Strom: fester oder dynamischer Tarif?", quelle: HERKUNFT, tags: ["Haus"], text: PebsWeitergeben.text(`Festpreis: ${fe.text || "–"}`, `Dynamisch: ${dz.text || "–"}`) })}</div>`;
     }
     teil += `<h3>Angebot prüfen</h3><form class="formular" data-rechner="angebot">
         <label>Arbeitspreis (ct/kWh brutto)<input name="ap" inputmode="decimal" placeholder="${v?.ap_ct_brutto ? `jetzt ${fmtZahl(v.ap_ct_brutto, 2)}` : "z. B. 30,5"}"></label>
@@ -3902,6 +3910,209 @@ class PebsStromWasserKarte extends HTMLElement {
   }
 
   // ------------------------------------------------------------------ Tab: Heizung & PV
+
+  // ------------------------------------------------------------------ Tarif-Check (ab 1.30.0)
+  // Lohnt sich ein anderer Stromtarif – fest oder dynamisch? Gerechnet wird in tarifcheck.py bei jedem Lauf; die
+  // Angebote trägt Claude jede Woche ein (Dienst tarifcheck_eintragen). Orange Zahlen nur, wenn jetzt etwas zu tun ist.
+  _tab_tarif() {
+    const d = this._d; const tc = d.tarifcheck;
+    if (!tc) return `<div class="leer">Der Tarif-Check rechnet beim nächsten Lauf – oben „Aktualisieren“ drücken.</div>`;
+    if (tc.fehler) return `<div class="leer">Tarif-Check fehlgeschlagen: ${esc(tc.fehler)}</div>${this._hinweise("tarif")}`;
+    const v = tc.vertrag;
+    if (!v) return `<div class="leer">${esc(tc.text || "Kein laufender Stromvertrag erkannt.")}</div>${this._hinweise("tarif")}`;
+    const f = tc.fest || {}; const dy = tc.dynamisch || {}; const r = tc.recherche || {}; const fen = v.fenster || {};
+    const pm = (x) => (leer(x) ? "–" : `${x > 0 ? "+" : "−"}${eur0(Math.abs(x))}`);
+    const pmKlasse = (x) => (leer(x) ? "" : x > 0 ? "rauf" : "runter");
+    const mitAuto = (x) => (x && !leer(x.differenz_auto) ? x.differenz_auto : x?.differenz);
+    const b = f.bestes; const db = dy.bestes || {};
+    const FEST = {
+      lohnt_jetzt: ["Wechsel lohnt sich jetzt", "gut", "mdi:check-decagram"],
+      lohnt_spaeter: [`Würde sich lohnen – Wechsel ab ${datum(fen.wechsel_ab)}`, "gut", "mdi:calendar-check"],
+      lohnt_nicht: ["Dein Vertrag passt", "info", "mdi:thumb-up-outline"],
+      keine_angebote: ["Noch keine Angebote recherchiert", "info", "mdi:magnify"],
+    };
+    const DYN = {
+      lohnt: ["Würde sich rentieren", "gut", "mdi:chart-line-variant"],
+      knapp: ["Kein klarer Vorteil", "mittel", "mdi:scale-balance"],
+      lohnt_nicht: ["Rentiert sich (noch) nicht", "info", "mdi:close-circle-outline"],
+      keine_daten: ["Noch zu wenig Stundenwerte", "info", "mdi:timer-sand"],
+    };
+    const urteil = (titel, [text, farbe, icon], inhalt) => `<div class="karte urteil" style="--f:${STATUS_FARBE[farbe]}"><h4>${titel}</h4><div class="u-status"><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></div>${inhalt}</div>`;
+    const name = (a) => (a?.muster ? "Muster (Verivox)" : `${a?.anbieter || ""}${a?.tarif ? ` ${a.tarif}` : ""}`.trim());
+    const platz = Math.max(12, Math.floor((Math.min(200, this._w * 0.42) - 12) / 6.4));
+    const kurzName = (n) => (n.length > platz ? `${n.slice(0, platz - 1)}…` : n);
+    // Hex-Farbe heller (für „nur zum Vergleich“) – SVG-Füllungen verstehen kein color-mix
+    const blass = (hex, a = 0.45) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); if (!m) return hex; const z = parseInt(m[1], 16); return `rgba(${z >> 16},${(z >> 8) & 255},${z & 255},${a})`; };
+    let teil = `<div class="klein">Woche ${esc(String(tc.woche || "").replace(/^(\d{4})-W(\d+)$/, "$2/$1"))} · Recherche ${r.stand ? `vom ${datum(r.stand)}` : "fehlt noch"}${r.anzahl ? ` · ${r.anzahl} ${r.anzahl === 1 ? "Angebot" : "Angebote"}${r.plz_geprueft ? `, ${r.plz_geprueft} für deine PLZ geprüft` : ""}` : ""}</div>`;
+    if (r.veraltet) teil += `<div class="hinweis">${r.stand ? `Die Recherche ist ${r.alter_tage} Tage alt.` : "Noch keine Recherche eingetragen."} Claude recherchiert jeden Sonntagabend und trägt die Angebote hier ein – bis dahin rechnet der dynamische Tarif mit einem Muster und den Pauschalen aus den Einstellungen.</div>`;
+    const festZeilen = [
+      ["Dein Vertrag", `${eur0(v.kosten_jahr)}/Jahr${v.steuer2027 ? " <small>(ab 2027)</small>" : ""}`],
+      b ? ["Bestes Angebot", `${esc(name(b))}: ${eur0(b.jahr1)} im 1. Jahr, danach ${eur0(b.jahr2)}`] : null,
+      b ? ["Ersparnis", `<span class="${pmKlasse(-b.ersparnis1)}">${b.ersparnis1 >= 0 ? eur0(b.ersparnis1) : `${eur0(-b.ersparnis1)} mehr`}</span> im 1. Jahr, ${b.ersparnis2 >= 0 ? eur0(b.ersparnis2) : `${eur0(-b.ersparnis2)} mehr`} ab dem 2.`] : null,
+      fen.wechsel_ab ? ["Wechsel frühestens", `${datum(fen.wechsel_ab)}${fen.kuendigen_bis && fen.status !== "monatlich" ? ` (kündigen bis ${datum(fen.kuendigen_bis)})` : ""}`] : null,
+    ].filter(Boolean);
+    const dynZeilen = dy.status === "keine_daten" ? [] : [
+      ["Letzte 12 Monate", `<span class="${pmKlasse(mitAuto(db))}">${pm(mitAuto(db))}</span>${leer(db.differenz_auto) ? "" : ` <small>(Auto in günstigen Stunden; ohne: ${pm(db.differenz)})</small>`}`],
+      db.letzte4 ? ["Letzte 4 Wochen", `<span class="${pmKlasse(mitAuto(db.letzte4))}">${pm(mitAuto(db.letzte4))}</span>`] : null,
+      dy.terminmarkt ? [`Terminmarkt ${dy.terminmarkt.jahr}`, `<span class="${pmKlasse(mitAuto(dy.terminmarkt))}">${pm(mitAuto(dy.terminmarkt))}</span> im Jahr`] : null,
+      ["Gerechnet mit", `${esc(name(db))}${dy.muster ? " – bis echte Angebote recherchiert sind" : ""}`],
+    ].filter(Boolean);
+    const fakten = (zeilen) => (zeilen.length ? `<table class="fakten">${zeilen.map(([a, w]) => `<tr><th>${a}</th><td>${w}</td></tr>`).join("")}</table>` : "");
+    teil += `<div class="zwei">${urteil("Festpreis-Tarife", FEST[f.status] || FEST.keine_angebote, `<p>${esc(f.text || "")}</p>${fakten(festZeilen)}`)}
+      ${urteil("Dynamischer Tarif", DYN[dy.status] || DYN.keine_daten, `<p>${esc(dy.text || "")}</p>${fakten(dynZeilen)}`)}</div>
+      ${PebsWeitergeben.knoepfe(this, { id: "tarif:ergebnis", titel: "Tarif-Check: Lohnt sich ein anderer Stromtarif?", quelle: HERKUNFT, tags: ["Haus"], text: PebsWeitergeben.text(
+        `Mein Vertrag: ${v.lieferant || ""}${v.tarif ? ` – ${v.tarif}` : ""}, ${fmtZahl(v.ap_ct, 2)} ct/kWh und ${eur(v.gp_monat)} im Monat, ${eur0(v.kosten_jahr)} im Jahr bei ${kwh(v.kwh_jahr)}.`,
+        fen.text, `Festpreis: ${f.text || "–"}`, `Dynamisch: ${dy.text || "–"}`, r.stand ? `Recherche vom ${datum(r.stand)}.` : "") })}`;
+    teil += this._hinweise("tarif");
+
+    // Vertrag und Wechselfenster
+    teil += `<h3>Dein Vertrag und das Wechselfenster</h3><div class="zwei"><div class="karte"><table class="fakten">
+        <tr><th>Lieferant / Tarif</th><td>${esc(v.lieferant || "")}${v.tarif ? ` – ${esc(v.tarif)}` : ""}</td></tr>
+        <tr><th>Seit</th><td>${datum(v.beginn)}</td></tr>
+        <tr><th>Preisgarantie bis</th><td>${datum(v.preisgarantie_bis)}</td></tr>
+        ${fen.vertragsende ? `<tr><th>Vertragsende</th><td>${datum(fen.vertragsende)}${v.laufzeit_geschaetzt ? " <small>(Laufzeit aus dem Tarifnamen)</small>" : ""}</td></tr>` : ""}
+        ${fen.kuendigen_bis && fen.status !== "monatlich" ? `<tr><th>Letzter Kündigungstag</th><td>${datum(fen.kuendigen_bis)}</td></tr>` : ""}
+        ${fen.wechsel_ab ? `<tr><th>Wechsel frühestens</th><td><b>${datum(fen.wechsel_ab)}</b></td></tr>` : ""}
+        <tr><th>Arbeitspreis</th><td>${ct(v.ap_ct)}/kWh${v.steuer2027 ? ` – ab ${datum(v.steuer2027.ab)} ≈ ${ct(v.ap_vergleich_ct)} (Stromsteuer)` : ""}</td></tr>
+        <tr><th>Grundpreis</th><td>${eur(v.gp_monat)}/Monat</td></tr>
+        <tr><th>Kosten im Jahr</th><td><b>${eur0(v.kosten_jahr)}</b> bei ${kwh(v.kwh_jahr)}</td></tr>
+        ${v.bonus_eur ? `<tr><th>Bonus</th><td>${eur0(v.bonus_eur)}${v.bonus_datum ? ` am ${datum(v.bonus_datum)}` : ""} <small>(zählt nicht mit – schon gezahlt bzw. nur einmal)</small></td></tr>` : ""}
+      </table>${this._doks(v.dokumente)}</div>
+      <div class="karte"><h4>Wann wechseln?</h4>${this._tarifZeitleiste(fen, v)}<p class="klein">${esc(fen.text || "")}</p><ul class="klein">${(v.rechenweg || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>`;
+
+    // Festpreis-Angebote
+    const ang = f.angebote || [];
+    teil += `<h3>Festpreis-Angebote</h3>`;
+    if (ang.length) {
+      const gv = f.grundversorgung;
+      const zeilen = [{ name: "Dein Vertrag", wert: v.kosten_jahr, farbe: this._f("strom"), tip: `<b>Dein Vertrag</b><br>${esc(v.lieferant || "")}${v.tarif ? ` – ${esc(v.tarif)}` : ""}<br>${eur0(v.kosten_jahr)} im Jahr` }]
+        .concat(ang.map((a) => ({ name: kurzName(name(a)), wert: a.jahr1, farbe: a.geeignet ? this._f("wasser") : blass(this._f("wasser")), tip: `<b>${esc(name(a))}</b><br>1. Jahr ${eur0(a.jahr1)}${a.bonus_eur ? ` (mit ${eur0(a.bonus_eur)} Bonus)` : ""}<br>ab 2. Jahr ${eur0(a.jahr2)}<br>${a.ersparnis1 >= 0 ? `${eur0(a.ersparnis1)} günstiger` : `${eur0(-a.ersparnis1)} teurer`}${a.geeignet ? "" : "<br>nur zum Vergleich"}` })))
+        .concat(gv ? [{ name: kurzName(gv.name || "Grundversorgung"), wert: gv.kosten_jahr, farbe: "var(--ink2)", tip: `<b>${esc(gv.name || "Grundversorgung")}</b><br>${eur0(gv.kosten_jahr)} im Jahr${gv.stand ? `<br>Stand ${esc(gv.stand)}` : ""}` }] : []);
+      teil += this._balkenH(zeilen, { breiteName: 200 });
+      teil += this._legende([["dein Vertrag", this._f("strom")], ["echter Festpreis", this._f("wasser")], ["nur zum Vergleich (variabel, Vorkasse, Höchstverbrauch)", this._f("wasser"), true]].concat(gv ? [["Grundversorgung", "var(--ink2)"]] : []));
+      teil += `<div class="klein">Kosten im 1. Jahr mit Bonus, bei ${kwh(v.kwh_jahr)} im Jahr. Dein Vertrag mit dem Arbeitspreis ab 2027 – so wie die neuen Angebote.</div>`;
+      teil += this._tabelle(["Anbieter / Tarif", "ct/kWh", "€/Monat", "Bonus", "1. Jahr", "ab 2. Jahr", "Ersparnis 1. Jahr", "Preisgarantie", "Quelle"], ang.map((a) => [
+        `${esc(name(a))}${a.art !== "fest" ? ' <span class="chip">variabel</span>' : ""}${a.oeko ? ' <span class="chip">Öko</span>' : ""}${a.plz_geprueft ? ' <span class="chip gut">PLZ geprüft</span>' : ""}`,
+        fmtZahl(a.ap_ct, 2), fmtZahl(a.gp_monat, 2), a.bonus_eur ? eur0(a.bonus_eur) : "–", eur0(a.jahr1), eur0(a.jahr2),
+        a.ersparnis1 >= 0 ? `<span class="runter">${eur0(a.ersparnis1)}</span>` : `<span class="rauf">−${eur0(-a.ersparnis1)}</span>`,
+        a.preisgarantie_monate ? `${fmtZahl(a.preisgarantie_monate, 0)} Monate${a.preisgarantie_art ? ` <small>(${esc(a.preisgarantie_art)})</small>` : ""}` : "–",
+        a.quelle ? `<a href="${esc(a.quelle)}" target="_blank" rel="noopener">${esc(a.quelle_name || "öffnen")}</a>${a.geprueft ? ` <small>${datum(a.geprueft)}</small>` : ""}` : esc(a.quelle_name || "–"),
+      ]), true);
+      const warn = ang.filter((a) => (a.warnungen || []).length);
+      if (warn.length) teil += `<h4>Achtung</h4><ul class="warnliste">${warn.map((a) => `<li><b>${esc(name(a))}:</b> ${a.warnungen.map(esc).join(" ")}</li>`).join("")}</ul>`;
+      teil += this._hilfe("tarif-rw-fest", "Rechenweg je Angebot", ang.map((a) => `<b>${esc(name(a))}:</b> ${esc(a.rechenweg)}`).concat(gv ? [`<b>${esc(gv.name || "Grundversorgung")}:</b> ${kwh(v.kwh_jahr)} × ${ct(gv.ap_ct)} + 12 × ${eur(gv.gp_monat)} = ${eur(gv.kosten_jahr)}`] : []));
+      teil += PebsWeitergeben.knoepfe(this, { id: "tarif:fest", titel: "Tarif-Check: Festpreis-Angebote", quelle: HERKUNFT, tags: ["Haus"], text: PebsWeitergeben.text(
+        f.text, `Mein Vertrag: ${eur0(v.kosten_jahr)} im Jahr bei ${kwh(v.kwh_jahr)}.`,
+        ang.map((a) => `• ${name(a)}: ${fmtZahl(a.ap_ct, 2)} ct/kWh, ${eur(a.gp_monat)}/Monat${a.bonus_eur ? `, Bonus ${eur0(a.bonus_eur)}` : ""} → 1. Jahr ${eur0(a.jahr1)}, danach ${eur0(a.jahr2)}${a.geeignet ? "" : " (nur zum Vergleich)"}`)) });
+    } else teil += `<div class="leer klein">${esc(f.text || "Noch keine Angebote recherchiert.")}</div>`;
+
+    // Dynamischer Tarif
+    teil += `<h3>Dynamischer Tarif im Detail</h3>`;
+    if (dy.status === "keine_daten") teil += `<div class="leer klein">${esc(dy.text || "")}</div>`;
+    else {
+      const da = dy.angebote || [];
+      const zeilen = [{ name: "Dein Festpreis", wert: db.fix, farbe: this._f("strom"), tip: `<b>Dein Festpreis</b><br>${eur0(db.fix)} für dieselbe Menge` }]
+        .concat(da.map((a) => ({ name: kurzName(name(a)), wert: a.dyn, farbe: this._f("einspeisung"), tip: `<b>${esc(name(a))}</b><br>${eur0(a.dyn)} im Jahr<br>${pm(a.differenz)} gegenüber fest${leer(a.differenz_auto) ? "" : `<br>Auto in günstigen Stunden: ${pm(a.differenz_auto)}`}` })))
+        .concat(leer(db.differenz_auto) ? [] : [{ name: kurzName(`${name(db)} + Auto günstig`), wert: db.fix + db.differenz_auto, farbe: this._f("wallbox"), tip: `<b>Auto lädt nur in den günstigsten Nachtstunden</b><br>${eur0(db.fix + db.differenz_auto)} im Jahr` }]);
+      teil += this._balkenH(zeilen, { breiteName: 200 });
+      teil += this._legende([["dein Festpreis", this._f("strom")], ["dynamisch", this._f("einspeisung")]].concat(leer(db.differenz_auto) ? [] : [["dynamisch, Auto in günstigen Stunden", this._f("wallbox")]]));
+      teil += `<div class="klein">Letzte 12 Monate (${datum(dy.von)} – ${datum(dy.bis)}), beide mit derselben Menge: ${kwh((dy.kwh_gemessen || 0) + (dy.kwh_geschaetzt || 0))}${dy.kwh_geschaetzt ? `, davon ${kwh(dy.kwh_geschaetzt)} an ${dy.tage_fehlend} Tagen ohne Stundenwerte geschätzt` : ""}.</div>`;
+      teil += `<h4>Warum?</h4><ul class="gruende">${(dy.gruende || []).map((g) => `<li><ha-icon icon="${esc(g.icon)}"></ha-icon><span>${esc(g.text)}</span></li>`).join("")}</ul>`;
+      const ms = dy.monate || [];
+      if (ms.length) {
+        teil += `<h4>Je Monat: fest gegen dynamisch</h4>${this._saeulen({ labels: ms.map((m) => `${monat(m.monat)}${m.geschaetzt ? "*" : ""}`), gruppiert: true, reihen: [{ name: "Festpreis", farbe: this._f("strom"), werte: ms.map((m) => m.fix) }, { name: "dynamisch", farbe: this._f("einspeisung"), werte: ms.map((m) => m.dynamisch) }], tipZusatz: (i) => `<br>${ms[i].differenz > 0 ? "dynamisch teurer" : "dynamisch günstiger"}: ${eur0(Math.abs(ms[i].differenz))}<br>${kwh(ms[i].kwh)}${ms[i].geschaetzt_kwh ? ` (${kwh(ms[i].geschaetzt_kwh)} geschätzt)` : ""}${leer(ms[i].spot_gewichtet_ct) ? "" : `<br>Börse für deinen Verbrauch Ø ${ct(ms[i].spot_gewichtet_ct)} netto`}${ms[i].auto_gespart ? `<br>Auto in günstigen Stunden: −${eur0(ms[i].auto_gespart)}` : ""}` })}
+          ${this._legende([["Festpreis", this._f("strom")], ["dynamisch", this._f("einspeisung")]])}
+          <div class="klein">Ohne Verschieben des Autos. ${ms.some((m) => m.geschaetzt) ? "* ohne Stundenwerte – aus dem Jahresverbrauch geschätzt." : ""}</div>`;
+      }
+      const pr = dy.profil || [];
+      if (pr.length) {
+        teil += `<div class="zwei"><div><h4>Wann du Strom aus dem Netz holst</h4>${this._saeulen({ labels: pr.map((x) => String(x.stunde)), hoehe: 170, kurz: (x) => `${fmtZahl(x, 0)} %`, lang: (x) => `${fmtZahl(x, 1)} % deines Netzstroms`, reihen: [{ name: "Anteil", farbe: this._f("strom"), werte: pr.map((x) => x.anteil) }] })}<div class="klein">Anteil je Tagesstunde (0–23 Uhr).</div></div>
+          <div><h4>Börsenpreis je Tagesstunde</h4>${this._saeulen({ labels: pr.map((x) => String(x.stunde)), hoehe: 170, kurz: (x) => fmtZahl(x, 0), lang: (x) => `${fmtZahl(x, 1)} ct netto`, reihen: [{ name: "Börsenpreis Ø", farbe: this._f("pv"), werte: pr.map((x) => Math.max(0, x.spot_ct || 0)) }] })}<div class="klein">Mittlerer Börsenpreis in ct/kWh netto, gleicher Zeitraum.</div></div></div>`;
+      }
+      const sz = [];
+      if (dy.auto) sz.push(`<b>Auto in den günstigsten Nachtstunden:</b> ${kwh(dy.auto.kwh_auto)} Netzstrom fürs Auto in ${dy.auto.naechte} Nächten verschoben spart ${eur0(dy.auto.gespart)}, aufs Jahr ≈ ${eur0(dy.auto.jahr)} (${ct(dy.auto.je_kwh_ct)} je kWh). evcc kann das mit einem dynamischen Tarif von selbst.`);
+      if (dy.terminmarkt) sz.push(`<b>Terminmarkt ${dy.terminmarkt.jahr}:</b> ${fmtZahl(dy.terminmarkt.base_eur_mwh, 0)} €/MWh Grundlast${dy.terminmarkt.stand ? ` (Stand ${esc(dy.terminmarkt.stand)})` : ""} – mit deinem Verbrauchsmuster ${ct(dy.terminmarkt.spot_ct)} netto je kWh, dynamisch ≈ ${eur0(dy.terminmarkt.dyn)} gegen ${eur0(dy.terminmarkt.fix)} fest (${pm(dy.terminmarkt.differenz)}${leer(dy.terminmarkt.differenz_auto) ? "" : `, mit Auto in günstigen Stunden ${pm(dy.terminmarkt.differenz_auto)}`}).${dy.terminmarkt.text ? ` ${esc(dy.terminmarkt.text)}` : ""}${dy.terminmarkt.quelle ? ` <a href="${esc(dy.terminmarkt.quelle)}" target="_blank" rel="noopener">Quelle</a>` : ""}`);
+      if (tc.modul3) sz.push(`<b>§ 14a Modul 3 beim Netzbetreiber:</b> Niedertarif ${ct(tc.modul3.nt_ct)}, Standard ${ct(tc.modul3.st_ct)}${leer(tc.modul3.ht_ct) ? "" : `, Hochtarif ${ct(tc.modul3.ht_ct)}`} netto je kWh – in den günstigen Stunden ${ct(tc.modul3.vorteil_ct_brutto)} brutto weniger. Braucht ein Smart Meter, zusätzlich zu Modul 1${tc.modul3.zeiten ? ` (Zeiten: ${esc(tc.modul3.zeiten)})` : ""}.`);
+      if (sz.length) teil += `<h4>Was wäre, wenn …</h4><ul class="tipps">${sz.map((x) => `<li>${x}</li>`).join("")}</ul>`;
+      teil += this._hilfe("tarif-rechenweg", "Rechenweg Schritt für Schritt", (dy.rechenweg || []).map((x) => `<b>${esc(x.schritt)}:</b> ${esc(x.text)}`));
+      teil += PebsWeitergeben.knoepfe(this, { id: "tarif:dynamisch", titel: "Tarif-Check: dynamischer Tarif", quelle: HERKUNFT, tags: ["Haus"], text: PebsWeitergeben.text(
+        dy.text, (dy.gruende || []).map((g) => `• ${g.text}`), "Rechenweg:", (dy.rechenweg || []).map((x) => `${x.schritt}: ${x.text}`)) });
+    }
+
+    // Was einfließt
+    teil += this._hilfe("tarif-beruecksichtigt", "Was ich alles berücksichtige", (tc.beruecksichtigt || []).map((p) => `<b>${esc(p.titel)}:</b> ${esc(p.text)}`));
+
+    // Verlauf
+    const ber = (tc.berichte || []).slice();
+    if (ber.length) {
+      teil += `<h3>Verlauf der Wochenberichte</h3>`;
+      const punkte = (feld) => ber.filter((x) => !leer(x[feld]) && x.datum).map((x) => ({ datum: x.datum, wert: x[feld], text: `${datum(x.datum)}: ${eur0(x[feld])}` }));
+      const dynP = ber.filter((x) => x.datum && !leer(mitAuto({ differenz: x.dyn_differenz, differenz_auto: x.dyn_differenz_auto }))).map((x) => { const w = mitAuto({ differenz: x.dyn_differenz, differenz_auto: x.dyn_differenz_auto }); return { datum: x.datum, wert: w, text: `${datum(x.datum)}: dynamisch ${pm(w)}` }; });
+      const festP = punkte("ersparnis1");
+      if (ber.length >= 3 && (dynP.length || festP.length)) {
+        teil += this._linien({ reihen: [{ name: "Dynamisch: mehr (+) oder weniger (−) als fest", farbe: this._f("einspeisung"), punkte: dynP }, { name: "Bestes Festpreis-Angebot: Ersparnis im 1. Jahr", farbe: this._f("strom"), punkte: festP }].filter((x) => x.punkte.length), einheit: " €", hoehe: 200 });
+        teil += this._legende([["dynamisch gegen fest (12 Monate)", this._f("einspeisung")], ["bestes Festpreis-Angebot: Ersparnis 1. Jahr", this._f("strom")]]);
+      }
+      const ST_FEST = { lohnt_jetzt: "lohnt sich jetzt", lohnt_spaeter: "würde sich lohnen", lohnt_nicht: "Vertrag passt", keine_angebote: "keine Angebote" };
+      const ST_DYN = { lohnt: "würde sich rentieren", knapp: "kein klarer Vorteil", lohnt_nicht: "rentiert sich nicht", keine_daten: "zu wenig Daten" };
+      teil += this._tabelle(["Woche", "Recherche", "Festpreis", "Bestes Angebot", "Ersparnis 1. Jahr", "Dynamisch", "12 Monate", "4 Wochen"], ber.slice().reverse().map((x) => [
+        esc(String(x.woche || "").replace(/^(\d{4})-W(\d+)$/, "$2/$1")), datum(x.recherche), esc(ST_FEST[x.fest_status] || x.fest_status || "–"), esc(x.bestes || "–"),
+        leer(x.ersparnis1) ? "–" : eur0(x.ersparnis1), esc(ST_DYN[x.dyn_status] || x.dyn_status || "–"),
+        pm(mitAuto({ differenz: x.dyn_differenz, differenz_auto: x.dyn_differenz_auto })), pm(x.dyn_letzte4),
+      ]), ber.length <= 8);
+    }
+
+    // Recherche und Einstellungen
+    const bt = dy.bestandteile; const ein = tc.einstellungen || {};
+    teil += `<h3>Recherche und Einstellungen</h3><div class="zwei"><div class="karte"><h4>Recherche der Woche</h4><table class="fakten">
+        <tr><th>Stand</th><td>${r.stand ? `${datum(r.stand)}${leer(r.alter_tage) ? "" : ` <small>(vor ${r.alter_tage} ${r.alter_tage === 1 ? "Tag" : "Tagen"})</small>`}` : "noch keine"}</td></tr>
+        <tr><th>Angebote</th><td>${r.anzahl || 0}${r.plz_geprueft ? `, davon ${r.plz_geprueft} für deine Postleitzahl geprüft` : ""}</td></tr>
+        ${r.netzbetreiber ? `<tr><th>Netzbetreiber</th><td>${esc(r.netzbetreiber)}</td></tr>` : ""}
+        ${bt ? `<tr><th>Netzentgelt (${bt.aus_jahr})</th><td>${ct(bt.netz_ct)}/kWh + ${eur0(bt.netz_gp_jahr)}/Jahr netto${bt.stand ? ` <small>(Stand ${esc(bt.stand)})</small>` : ""}</td></tr>
+          <tr><th>Fester Anteil ${bt.jahr}</th><td>${ct(bt.summe_brutto_ct)}/kWh brutto <small>(Netz, Konzession, Umlagen, Stromsteuer)</small></td></tr>` : `<tr><th>Netzentgelte</th><td>noch nicht recherchiert – Pauschale aus den Einstellungen</td></tr>`}
+      </table>${r.notiz ? `<p class="klein">${esc(r.notiz)}</p>` : ""}${(r.quellen || []).length ? this._quellen(r.quellen) : ""}
+      <div class="klein">Claude recherchiert jeden Sonntagabend (geplante Aufgabe „Stromtarif-Check“) und trägt die Angebote mit dem Dienst <code>pebs_strom_wasser.tarifcheck_eintragen</code> ein. Gerechnet wird bei jedem Lauf neu.</div></div>
+      <div class="karte"><h4>Einstellungen</h4><form class="formular" data-form="tarifcheck">
+        <label>Smart Meter vorhanden?<select name="smart_meter">${[["unbekannt", "weiß nicht"], ["ja", "ja"], ["nein", "nein"]].map(([k, n]) => `<option value="${k}" ${k === (ein.smart_meter || "unbekannt") ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label>„Lohnt sich“ ab (€ im Jahr)<input name="schwelle_eur" inputmode="decimal" value="${fmtZahl(ein.schwelle_eur ?? 50, 0)}"></label>
+        <label>Auto lädt höchstens (kWh je Stunde)<input name="auto_kwh_h" inputmode="decimal" value="${fmtZahl(ein.auto_kwh_h ?? 10, 1)}"></label>
+        <div class="knoepfe"><button class="knopf" type="submit">Speichern</button></div></form>
+        <div class="klein">Ohne Smart Meter rechnet der dynamische Tarif die Mehrkosten des Messsystems ein. Die Pauschalen für einen dynamischen Tarif ohne recherchierte Netzentgelte stehen in den Einstellungen der Integration („Dynamischer Tarif“).</div></div></div>`;
+    teil += this._quellen(tc.quellen || []);
+    return teil;
+  }
+
+  // Zeitleiste: Vertrag, Wechselfenster (grün), letzter Kündigungstag, Wechseltermin und heute
+  _tarifZeitleiste(fen, v) {
+    const beginn = v.beginn; const ende = fen.vertragsende;
+    if (!beginn || !ende) return "";
+    const W = this._wHalb; const H = 100; const l = 6; const rr = 6;
+    const t = (iso) => new Date(`${String(iso).slice(0, 10)}T12:00:00`).getTime();
+    const heute = Date.now();
+    const t0 = Math.min(t(beginn), heute); const t1 = Math.max(t(fen.wechsel_ab || ende), heute) + 40 * 864e5;
+    const x = (ms) => l + ((ms - t0) / Math.max(1, t1 - t0)) * (W - l - rr);
+    const kurz = (iso) => datum(iso).slice(0, 6) + datum(iso).slice(8);
+    let s = `<svg class="diagramm" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Zeitleiste des Vertrags">`;
+    s += `<rect x="${x(t(beginn))}" y="34" width="${Math.max(2, x(t(ende)) - x(t(beginn)))}" height="14" rx="4" fill="${this._f("strom")}" fill-opacity=".35" data-tip="${esc(`<b>Vertrag</b><br>${datum(beginn)} – ${datum(ende)}`)}"/>`;
+    if (fen.fenster_von && fen.fenster_bis && t(fen.fenster_bis) > t(fen.fenster_von)) {
+      const a = x(t(fen.fenster_von)); const bb = x(t(fen.fenster_bis));
+      s += `<rect x="${a}" y="28" width="${Math.max(3, bb - a)}" height="26" rx="5" fill="${STATUS_FARBE.gut}" fill-opacity=".45" data-tip="${esc(`<b>Wechselfenster</b><br>${datum(fen.fenster_von)} – ${datum(fen.fenster_bis)}<br>neuen Vertrag mit Lieferbeginn ${datum(fen.wechsel_ab)} abschließen`)}"/>`;
+      s += `<text x="${Math.min(W - rr, Math.max(l, (a + bb) / 2))}" y="20" class="achse" text-anchor="middle">Wechselfenster</text>`;
+    }
+    if (fen.kuendigen_bis && fen.status !== "monatlich") {
+      const k = x(t(fen.kuendigen_bis));
+      s += `<path d="M${k},29 l5,12 l-5,12 l-5,-12 Z" fill="${STATUS_FARBE.mittel}" data-tip="${esc(`<b>Letzter Kündigungstag</b><br>${datum(fen.kuendigen_bis)}`)}"/>`;
+    }
+    if (fen.wechsel_ab) {
+      const w = x(t(fen.wechsel_ab));
+      s += `<line x1="${w}" x2="${w}" y1="26" y2="56" stroke="var(--ink)" stroke-width="2"/><rect x="${w - 8}" y="22" width="16" height="38" fill="transparent" data-tip="${esc(`<b>Wechsel frühestens</b><br>${datum(fen.wechsel_ab)}`)}"/>`;
+      s += `<text x="${Math.min(W - rr, w)}" y="72" class="achse" text-anchor="end">Wechsel ${kurz(fen.wechsel_ab)}</text>`;
+    }
+    s += `<text x="${x(t(beginn))}" y="72" class="achse">${kurz(beginn)}</text>`;
+    const h = x(heute);
+    s += `<line x1="${h}" x2="${h}" y1="24" y2="80" class="heute"/><text x="${Math.min(W - rr - 16, Math.max(l + 16, h))}" y="94" class="achse" text-anchor="middle">heute</text>`;
+    return `${s}</svg>${this._legende([["Vertrag", this._f("strom"), true], ["Wechselfenster", STATUS_FARBE.gut], ["letzter Kündigungstag", STATUS_FARBE.mittel]])}`;
+  }
 
   _tab_energie() {
     const d = this._d; const e = d.energie || {}; const l = e.letzte12 || {}; const wp = e.waermepumpe; const ein = e.einspeisung || {};
@@ -5243,6 +5454,10 @@ class PebsStromWasserKarte extends HTMLElement {
       .formular .knoepfe, .formular .ergebnis { grid-column: 1 / -1; } .formular.reihe { align-items: end; }
       .ergebnis table { max-width: 520px; }
       .hinweis { font-size: 12px; color: var(--ink); background: color-mix(in srgb, var(--akzent) 8%, transparent); border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
+      .urteil { border-left: 4px solid var(--f); } .urteil p { margin: 4px 0 8px; font-size: 13px; line-height: 1.45; }
+      .u-status { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 15px; margin: 2px 0 4px; } .u-status ha-icon { --mdc-icon-size: 22px; color: var(--f); flex: none; }
+      ul.gruende { list-style: none; padding: 0; margin: 4px 0 8px; display: grid; gap: 6px; } ul.gruende li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.4; } ul.gruende ha-icon { --mdc-icon-size: 18px; color: var(--ink2); flex: none; margin-top: 1px; }
+      .warnliste { margin: 4px 0; padding-left: 18px; font-size: 12px; color: var(--ink2); } .warnliste li { margin: 2px 0; }
       .wissen { border: 1px solid var(--rand); border-radius: 12px; padding: 8px 10px; margin: 6px 0; } .wissen p { margin: 4px 0; }
       .schritte { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; } .schritt { border: 1px solid var(--rand); border-radius: 12px; padding: 8px 10px; } .schritt p { margin: 4px 0; }
       .fortschritt { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; font-size: 13px; } .balken { flex: 1; height: 10px; border-radius: 5px; background: var(--gitter); overflow: hidden; } .balken i { display: block; height: 100%; border-radius: 5px; }

@@ -468,6 +468,49 @@ Einrichtung nach „Haushalt“). Alle Felder sind freiwillig, leer = nicht beka
   Abrechnung (2023, ältere Preise) – Rechnungen gehen den Einstellungen nur vor, wenn ihr Zeitraum bis zum oder nach
   dem Datum „gelten ab“ reicht.
 
+## Tarif-Check (ab 1.30.0, Wunsch des Nutzers vom 28.12.2026)
+
+Wunsch: jede Woche sagen, ob sich ein anderer Stromtarif lohnt – fest oder dynamisch –, mit Grund, ganzem Rechenweg
+und allem, was berücksichtigt wird, verständlich aufbereitet. Umgesetzt als eigener Reiter `tarif` („Tarif-Check“,
+nach „Strom“) dieser Integration, keine neue Integration (so gewählt vom Nutzer).
+
+- Logik ohne HA: `tarifcheck.py` (`bewerten` → vertrag, fest, dynamisch, modul3, beruecksichtigt, kurz; `hinweise`;
+  `berichte_aktualisieren`; `markt_pruefen`/`angebot_pruefen`/`rahmen_pruefen`; `einstellungen_pruefen`). Aufgerufen in
+  `gesamt.berechnen` (in try/except: ein Fehler setzt nur `tarifcheck.fehler`), Ergebnis `tarifcheck` im Dienst `daten`.
+  Tests: `tests/test_tarifcheck.py` (Rechnung von Hand nachgerechnet, fehlende Tage, Lesekopf-Ausfall, Auto, Terminmarkt,
+  Stromsteuer 2027, Hinweise im Wechselfenster, Eingaben).
+- Speicher `daten["tarifcheck"]` = {markt, einstellungen, berichte}. `markt` schreibt nur der Dienst
+  `tarifcheck_eintragen` (Claude, nur Administratoren; ohne `angebote` bleiben die bisherigen und der Stand stehen),
+  `einstellungen` der Dienst `tarifcheck_einstellen` (Karte: smart_meter ja/nein/unbekannt, schwelle_eur Standard 50,
+  auto_kwh_h Standard 10). `koordinator._tarif_bericht`: ein Bericht je ISO-Kalenderwoche (neuester Stand gilt, höchstens 60).
+- Örtliche Werte (Netzentgelt, Konzessionsabgabe, Messstelle je Jahr, Grundversorgung, Modul 3, Netzbetreiber) nur in
+  `markt.rahmen` (in HA gespeichert), nie im Code. Bundesweit in `wissen.TARIF`: Umlagen je Jahr (2025–2027),
+  Stromsteuer je Jahr (2027: 0,10 ct, 2028 wieder 2,05 nach heutigem Recht), Preisobergrenzen iMSys 50 € / mME 25 €,
+  Muster-Tarif (günstigster dynamischer laut Verivox, solange nichts recherchiert ist). Neue Jahre dort ergänzen.
+- Festpreis: Angebote fest/variabel; „geeignet“ = fest, keine Vorkasse, Höchstverbrauch nicht unter dem eigenen.
+  Vergleichsbasis ist der eigene Vertrag mit dem Arbeitspreis ab 2027 (Stromsteuersenkung abgezogen, solange keine
+  Preisstufe ab 2027 bekannt ist), Bonus des eigenen Vertrags zählt nicht. Status lohnt_jetzt (Wechselfenster offen,
+  knapp, monatlich, verpasst) | lohnt_spaeter | lohnt_nicht | keine_angebote, Schwelle aus den Einstellungen.
+- Wechselfenster: wechsel_ab = Vertragsende + 1 Tag, Fenster von 4 Monate davor bis 14 Tage vor dem letzten
+  Kündigungstag; Zustände vor_fenster, im_fenster, knapp, verpasst, monatlich, unbekannt.
+- Dynamisch: 365 Tage bis gestern aus `stunden_bezug` (bereinigt) und den Börsenpreisen; ganze Tage mit 0 kWh in der
+  Heizzeit = Lesekopf-Ausfall; Tage ohne Stundenwerte: Jahresverbrauch − gemessen, gleich auf die Tage verteilt, mit
+  dem mittleren Börsenpreis dieser Tage × Tagesprofil (f_tag). Fester Anteil je Jahr (Umlagen/Steuer des Jahres),
+  Festpreis-Seite ab 2027 mit gesenktem Arbeitspreis. Smart-Meter-Mehrkosten (iMSys − jetzige Messstelle), solange
+  smart_meter ≠ ja. Wallbox-Stundenwerte (`stunden_wallbox`, ab 1.30.0 in `_ha_daten` mitgeholt): Netzstrom fürs Auto
+  je Nacht (18–7 Uhr) auf die billigsten Stunden verteilt; aufs Jahr hochgerechnet mit der Wallbox der letzten 12
+  Monate (höchstens das Dreifache). Urteil (lohnt/knapp/lohnt_nicht) mit dem Wert „Auto in günstigen Stunden“, wenn es
+  ihn gibt, und nur „lohnt“, wenn die letzten 4 Wochen und der Terminmarkt nicht dagegen sprechen.
+- Hinweise (Bereich `tarif`, zählen in `HAUS_BEREICHE` und orange am Reiter): Wechsel lohnt jetzt; Kündigungsfrist in
+  höchstens 42 Tagen (nur bei lohnt_jetzt oder ohne Angebote); dynamisch lohnt und ein Wechsel geht jetzt. Sonst
+  nichts – der frühere Hinweis `strom_dynamisch` („Fester Tarif war günstiger …“) ist dafür entfallen.
+- Sensor `sensor.pebs_strom_wasser_tarif_check` (Text, Attribute aus `kurz`). Karte: `_tab_tarif`, `_tarifZeitleiste`,
+  Formular `data-form="tarifcheck"`, „Fest oder dynamisch?“ im Reiter Strom ist die Kurzfassung (Knopf zum Reiter,
+  Weitergeben-Schlüssel `strom:dynamisch` bleibt). Erklärungen in `_hilfeTab.tarif` und „Wichtig zu wissen“.
+- Wöchentliche Recherche: geplante Claude-Aufgabe „Stromtarif-Check“ (sonntags abends) liest `daten` mit
+  `bereich: tarifcheck`, recherchiert Angebote für Postleitzahl und Verbrauch, örtliche Netzentgelte und Terminmarkt und
+  ruft `tarifcheck_eintragen` auf. Preise nur als `plz_geprueft`, wenn sie für die Postleitzahl angezeigt wurden.
+
 ## Veröffentlichung: Lizenz, Haftungsausschluss, keine echten Daten
 
 Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgelegt):

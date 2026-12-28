@@ -26,7 +26,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     async_add_entities([
         Strompreis(u), Stromkosten(u), Stromverbrauch(u), Stromabschlag(u), Wasserkosten(u), Wasserverbrauch(u),
         Grundsteuer(u), Hauskosten(u), Sparpotenzial(u), OffeneHinweise(u), NaechsteFrist(u), Vorsorge(u),
-        Status(u),
+        TarifCheck(u), Status(u),
     ])
 
 
@@ -279,6 +279,48 @@ class Vorsorge(Basis):
         return {"punkte": {p["titel"]: p["status"] for p in v.get("punkte") or []},
                 "offen_wichtig": v.get("offen_wichtig"),
                 "offene_hinweise": (self.kz.get("vorsorge") or {}).get("hinweise_offen")}
+
+
+class TarifCheck(Basis):
+    """Tarif-Check (ab 1.30.0): Lohnt sich ein anderer Festpreis-Tarif? Der dynamische Tarif steht in den Attributen."""
+
+    def __init__(self, u: Uebersicht) -> None:
+        super().__init__(u, "tarif_check", "Tarif-Check", "mdi:scale-balance")
+
+    @property
+    def tc(self) -> dict[str, Any]:
+        return self.e.get("tarifcheck") or {}
+
+    @property
+    def native_value(self) -> str | None:
+        tc = self.tc
+        if tc.get("fehler"):
+            return "Fehler"
+        k = tc.get("kurz") or {}
+        if not tc.get("vertrag"):
+            return "Kein Stromvertrag erkannt"
+        st = k.get("fest_status")
+        if st == "lohnt_jetzt":
+            return f"Wechsel lohnt sich jetzt (≈ {round(k.get('ersparnis1') or 0)} € im 1. Jahr)"
+        if st == "lohnt_spaeter":
+            ab = k.get("wechsel_ab") or ""
+            return f"Wechsel würde sich lohnen, geht ab {ab[8:10]}.{ab[5:7]}.{ab[:4]}" if ab else "Wechsel würde sich lohnen"
+        if st == "lohnt_nicht":
+            return "Vertrag passt"
+        return "Noch keine Angebote recherchiert"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        tc = self.tc
+        k = tc.get("kurz") or {}
+        return {"festpreis": k.get("fest_status"), "festpreis_text": k.get("fest_text"), "bestes": k.get("bestes"),
+                "ersparnis_1_jahr": k.get("ersparnis1"), "ersparnis_ab_2_jahr": k.get("ersparnis2"),
+                "dynamisch": k.get("dyn_status"), "dynamisch_text": k.get("dyn_text"),
+                "dynamisch_differenz": k.get("dyn_differenz_auto") if k.get("dyn_differenz_auto") is not None
+                else k.get("dyn_differenz"),
+                "wechsel_ab": k.get("wechsel_ab"), "kuendigen_bis": k.get("kuendigen_bis"),
+                "recherche": (tc.get("recherche") or {}).get("stand"), "woche": k.get("woche"),
+                "fehler": tc.get("fehler")}
 
 
 class Status(Basis):

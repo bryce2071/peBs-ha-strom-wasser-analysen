@@ -13,7 +13,7 @@ from .wissen import STROM, quelle
 
 # Hinweise rund ums Haus (Karte „peBs Strom & Wasser“). Erbe & Vorsorge und die Paperless-Ordnung haben seit 1.11.0
 # eigene Karten und zählen nicht bei den offenen Hinweisen und im Sparpotenzial des Hauses mit.
-HAUS_BEREICHE = ("strom", "energie", "wasser", "abgaben")
+HAUS_BEREICHE = ("strom", "energie", "wasser", "abgaben", "tarif")  # „tarif“: Reiter Tarif-Check (ab 1.30.0)
 
 
 def _de(iso_tag: str | None) -> str:
@@ -176,7 +176,8 @@ def hinweise(strom: dict[str, Any], energie: dict[str, Any], wasser: dict[str, A
         text = (f"Preisgarantie bis {_de(pg)}" if pg else "Keine Preisgarantie erkannt")
         if akt.get("kuendigen_bis") and not akt.get("monatlich_kuendbar"):
             text += f", Kündigung spätestens bis {_de(akt['kuendigen_bis'])} zum {_de(akt['naechstes_ende'])}"
-        text += ". Rund acht Wochen vorher Angebote vergleichen: ein Neukundenbonus gilt nur im ersten Jahr."
+        text += (". Rund acht Wochen vorher Angebote vergleichen: ein Neukundenbonus gilt nur im ersten Jahr. Der Reiter "
+                 "„Tarif-Check“ rechnet jede Woche nach, ob sich ein Wechsel lohnt.")
         if akt.get("bonus_eur") and prog and prog.get("kosten_jahr1"):
             text += (f" Ohne Bonus kostet der Tarif bei gleichem Verbrauch etwa {_eur(prog['kosten_jahr'])} statt "
                      f"{_eur(prog['kosten_jahr1'])} im Jahr.")
@@ -188,18 +189,8 @@ def hinweise(strom: dict[str, Any], energie: dict[str, Any], wasser: dict[str, A
             neu("strom_preis_helfer", "strom", "Strompreis im Energie-Dashboard weicht vom Vertrag ab",
                 f"Der Preis-Helfer steht auf {_ct(preis_helfer * 100)}, der Vertrag sagt {_ct(akt['ap_ct_brutto'])}. "
                 f"In den Optionen kann die Integration den Helfer automatisch nachziehen.", "niedrig")
-    if dynamisch and dynamisch.get("hochgerechnet_jahr") is not None:
-        diff = dynamisch["hochgerechnet_jahr"]
-        if diff < -100:
-            neu("strom_dynamisch", "strom", f"Dynamischer Tarif wäre rund {_eur(-diff)} im Jahr günstiger gewesen",
-                f"Gerechnet mit Ihrem stündlichen Netzbezug und den Börsenpreisen der letzten {dynamisch['tage']} Tage "
-                f"(Aufschlag {_ct(dynamisch['aufschlag_ct'])}/kWh, Grundpreis {_eur(dynamisch['grundpreis'])}/Monat). "
-                f"Mit Laden und Heizen in günstigen Stunden wäre es noch mehr.", "info", ersparnis=-diff,
-                quellen=[quelle("spot")])
-        else:
-            neu("strom_dynamisch", "strom", "Fester Tarif war günstiger als ein dynamischer",
-                f"Mit Ihrem Verbrauchsprofil hätte ein dynamischer Tarif in den letzten {dynamisch['tage']} Tagen "
-                f"etwa {_eur(diff)} im Jahr mehr gekostet (ohne Lastverschiebung).", "info", quellen=[quelle("spot")])
+    # „Fest oder dynamisch?“ als Hinweis entfällt ab 1.30.0: Der Reiter „Tarif-Check“ rechnet genauer (mit Netzentgelten,
+    # Smart Meter, fehlenden Tagen, Auto) und meldet sich nur, wenn ein Wechsel jetzt geht und sich lohnt.
     # Energie
     kfw = energie.get("kfw")
     if kfw and kfw.get("frist_rechnungen") and d(kfw["frist_rechnungen"]) >= heute:

@@ -668,6 +668,58 @@
           "description": "Beim Zurücknehmen: die damals abgehakten Einträge."
         }
       }
+    },
+    "tarifcheck_eintragen": {
+      "name": "Tarif-Check: Recherche eintragen",
+      "description": "Trägt die wöchentliche Recherche ein (für Claude): Strom-Angebote fest, variabel oder dynamisch, örtliche Netzentgelte je Jahr, Grundversorgung, Terminmarkt, § 14a Modul 3, Notiz und Quellen. Danach rechnet der Tarif-Check neu.",
+      "fields": {
+        "angebote": {
+          "name": "Angebote",
+          "description": "Liste der Angebote. Je Angebot: art (fest, variabel, dynamisch), anbieter, tarif, ap_ct und gp_monat (brutto), bonus_eur, preisgarantie_monate, laufzeit_monate, kuendigungsfrist, vorkasse, max_kwh, plz_geprueft, quelle (Link), geprueft (Datum), hinweis; dynamisch: aufschlag_ct (brutto, ohne Netzentgelte) oder aufschlag_netto_ct, enthaelt_netz."
+        },
+        "rahmen": {
+          "name": "Rahmen",
+          "description": "netzbetreiber; jahre je Jahreszahl mit netz_ap_ct, netz_gp_jahr, konzession_ct, messstelle_jahr (netto), quelle, stand; grundversorgung mit ap_ct, gp_monat (brutto), name, stand, quelle; terminmarkt mit base_eur_mwh, jahr, quelle, stand; modul3 mit nt_ct, st_ct, ht_ct, zeiten, quelle; imsys_jahr_brutto."
+        },
+        "notiz": {
+          "name": "Notiz",
+          "description": "Kurze Einordnung des Markts in zwei bis drei Sätzen."
+        },
+        "quellen": {
+          "name": "Quellen",
+          "description": "Liste mit titel, url und stand – oder einfach Links."
+        },
+        "stand": {
+          "name": "Stand",
+          "description": "Tag der Recherche (Standard: heute)."
+        },
+        "ersetzen": {
+          "name": "Ersetzen",
+          "description": "Alle bisherigen Angebote ersetzen (Standard). Aus: über die Kennung ergänzen."
+        },
+        "von": {
+          "name": "Von",
+          "description": "Wer recherchiert hat (Standard: claude)."
+        }
+      }
+    },
+    "tarifcheck_einstellen": {
+      "name": "Tarif-Check: Einstellungen",
+      "description": "Einstellungen des Tarif-Checks: Smart Meter vorhanden, ab welcher Ersparnis im Jahr ein Wechsel als lohnend gilt und wie viel das Auto je Stunde laden kann. Leer stellt auf den Standard zurück.",
+      "fields": {
+        "smart_meter": {
+          "name": "Smart Meter",
+          "description": "ja, nein oder unbekannt. Ohne Smart Meter rechnet der Tarif-Check beim dynamischen Tarif die Mehrkosten des Messsystems ein."
+        },
+        "schwelle_eur": {
+          "name": "Schwelle",
+          "description": "Ab so viel Ersparnis im Jahr heißt es „lohnt sich“ (Standard 50 €)."
+        },
+        "auto_kwh_h": {
+          "name": "Ladeleistung Auto",
+          "description": "Höchstens so viele kWh lädt das Auto in einer Stunde (Standard 10)."
+        }
+      }
     }
   }
 }
