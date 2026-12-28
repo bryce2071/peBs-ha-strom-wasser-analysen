@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.30.0";
+const VERSION = "1.30.1";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -4031,7 +4031,7 @@ class PebsStromWasserKarte extends HTMLElement {
       }
       const sz = [];
       if (dy.auto) sz.push(`<b>Auto in den günstigsten Nachtstunden:</b> ${kwh(dy.auto.kwh_auto)} Netzstrom fürs Auto in ${dy.auto.naechte} Nächten verschoben spart ${eur0(dy.auto.gespart)}, aufs Jahr ≈ ${eur0(dy.auto.jahr)} (${ct(dy.auto.je_kwh_ct)} je kWh). evcc kann das mit einem dynamischen Tarif von selbst.`);
-      if (dy.terminmarkt) sz.push(`<b>Terminmarkt ${dy.terminmarkt.jahr}:</b> ${fmtZahl(dy.terminmarkt.base_eur_mwh, 0)} €/MWh Grundlast${dy.terminmarkt.stand ? ` (Stand ${esc(dy.terminmarkt.stand)})` : ""} – mit deinem Verbrauchsmuster ${ct(dy.terminmarkt.spot_ct)} netto je kWh, dynamisch ≈ ${eur0(dy.terminmarkt.dyn)} gegen ${eur0(dy.terminmarkt.fix)} fest (${pm(dy.terminmarkt.differenz)}${leer(dy.terminmarkt.differenz_auto) ? "" : `, mit Auto in günstigen Stunden ${pm(dy.terminmarkt.differenz_auto)}`}).${dy.terminmarkt.text ? ` ${esc(dy.terminmarkt.text)}` : ""}${dy.terminmarkt.quelle ? ` <a href="${esc(dy.terminmarkt.quelle)}" target="_blank" rel="noopener">Quelle</a>` : ""}`);
+      if (dy.terminmarkt) sz.push(`<b>Terminmarkt ${dy.terminmarkt.jahr}:</b> ${fmtZahl(dy.terminmarkt.base_eur_mwh, 0)} €/MWh Grundlast${dy.terminmarkt.stand ? ` (Stand ${datum(dy.terminmarkt.stand)})` : ""} – mit deinem Verbrauchsmuster ${ct(dy.terminmarkt.spot_ct)} netto je kWh, dynamisch ≈ ${eur0(dy.terminmarkt.dyn)} gegen ${eur0(dy.terminmarkt.fix)} fest (${pm(dy.terminmarkt.differenz)}${leer(dy.terminmarkt.differenz_auto) ? "" : `, mit Auto in günstigen Stunden ${pm(dy.terminmarkt.differenz_auto)}`}).${dy.terminmarkt.text ? ` ${esc(dy.terminmarkt.text)}` : ""}${dy.terminmarkt.quelle ? ` <a href="${esc(dy.terminmarkt.quelle)}" target="_blank" rel="noopener">Quelle</a>` : ""}`);
       if (tc.modul3) sz.push(`<b>§ 14a Modul 3 beim Netzbetreiber:</b> Niedertarif ${ct(tc.modul3.nt_ct)}, Standard ${ct(tc.modul3.st_ct)}${leer(tc.modul3.ht_ct) ? "" : `, Hochtarif ${ct(tc.modul3.ht_ct)}`} netto je kWh – in den günstigen Stunden ${ct(tc.modul3.vorteil_ct_brutto)} brutto weniger. Braucht ein Smart Meter, zusätzlich zu Modul 1${tc.modul3.zeiten ? ` (Zeiten: ${esc(tc.modul3.zeiten)})` : ""}.`);
       if (sz.length) teil += `<h4>Was wäre, wenn …</h4><ul class="tipps">${sz.map((x) => `<li>${x}</li>`).join("")}</ul>`;
       teil += this._hilfe("tarif-rechenweg", "Rechenweg Schritt für Schritt", (dy.rechenweg || []).map((x) => `<b>${esc(x.schritt)}:</b> ${esc(x.text)}`));
@@ -4065,7 +4065,7 @@ class PebsStromWasserKarte extends HTMLElement {
     // Recherche und Einstellungen
     const bt = dy.bestandteile; const ein = tc.einstellungen || {};
     teil += `<h3>Recherche und Einstellungen</h3><div class="zwei"><div class="karte"><h4>Recherche der Woche</h4><table class="fakten">
-        <tr><th>Stand</th><td>${r.stand ? `${datum(r.stand)}${leer(r.alter_tage) ? "" : ` <small>(vor ${r.alter_tage} ${r.alter_tage === 1 ? "Tag" : "Tagen"})</small>`}` : "noch keine"}</td></tr>
+        <tr><th>Stand</th><td>${r.stand ? `${datum(r.stand)}${leer(r.alter_tage) ? "" : ` <small>(${r.alter_tage === 0 ? "heute" : `vor ${r.alter_tage} ${r.alter_tage === 1 ? "Tag" : "Tagen"}`})</small>`}` : "noch keine"}</td></tr>
         <tr><th>Angebote</th><td>${r.anzahl || 0}${r.plz_geprueft ? `, davon ${r.plz_geprueft} für deine Postleitzahl geprüft` : ""}</td></tr>
         ${r.netzbetreiber ? `<tr><th>Netzbetreiber</th><td>${esc(r.netzbetreiber)}</td></tr>` : ""}
         ${bt ? `<tr><th>Netzentgelt (${bt.aus_jahr})</th><td>${ct(bt.netz_ct)}/kWh + ${eur0(bt.netz_gp_jahr)}/Jahr netto${bt.stand ? ` <small>(Stand ${esc(bt.stand)})</small>` : ""}</td></tr>

@@ -671,7 +671,7 @@
     },
     "tarifcheck_eintragen": {
       "name": "Tarif-Check: Recherche eintragen",
-      "description": "Trägt die wöchentliche Recherche ein (für Claude): Strom-Angebote fest, variabel oder dynamisch, örtliche Netzentgelte je Jahr, Grundversorgung, Terminmarkt, § 14a Modul 3, Notiz und Quellen. Danach rechnet der Tarif-Check neu.",
+      "description": "Trägt die wöchentliche Recherche ein (für Claude): Strom-Angebote fest, variabel oder dynamisch, örtliche Netzentgelte je Jahr, Grundversorgung, Terminmarkt, § 14a Modul 3, Notiz und Quellen. Gespeichert wird sofort, neu gerechnet im Hintergrund (etwa 1–2 Minuten); das Ergebnis danach mit dem Dienst daten lesen (bereich tarifcheck).",
       "fields": {
         "angebote": {
           "name": "Angebote",

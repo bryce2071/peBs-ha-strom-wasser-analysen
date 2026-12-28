@@ -782,16 +782,24 @@ class Uebersicht:
 
     async def async_tarifcheck_eintragen(self, eingabe: dict[str, Any]) -> dict[str, Any]:
         """Dienst ``tarifcheck_eintragen`` (ab 1.30.0): Claude trägt die Recherche der Woche ein (Angebote, örtliche
-        Preisbestandteile, Grundversorgung, Terminmarkt, Notiz, Quellen). Danach wird neu gerechnet (ohne Abruf)."""
+        Preisbestandteile, Grundversorgung, Terminmarkt, Notiz, Quellen). Danach wird neu gerechnet (ohne Abruf).
+
+        Ab 1.30.1 sofort gespeichert und im Hintergrund neu gerechnet: Das Rechnen dauert auf kleinen Rechnern
+        1–2 Minuten, ein Aufruf über eine Verbindung mit Zeitlimit brach vorher ab, ohne die verworfenen Angebote zu
+        nennen. Das Ergebnis danach mit dem Dienst ``daten`` (bereich tarifcheck) lesen."""
         erg = tarifcheck.markt_pruefen(eingabe, self.daten["tarifcheck"].get("markt"), self._heute())
         if not erg["uebernommen"] and eingabe.get("angebote") and eingabe.get("ersetzen", True):
             return {"ok": False, "verworfen": erg["verworfen"],
                     "text": "Kein Angebot übernommen – die bisherigen bleiben stehen."}
         self.daten["tarifcheck"]["markt"] = erg["markt"]
-        await self.async_aktualisieren("Tarif-Check: Recherche eingetragen", holen=False)
-        tc = self.ergebnis.get("tarifcheck") or {}
+        await self.async_speichern()
+        self.entry.async_create_background_task(
+            self.hass, self.async_aktualisieren("Tarif-Check: Recherche eingetragen", holen=False),
+            f"{DOMAIN}_tarifcheck")
         return {"ok": True, "uebernommen": erg["uebernommen"], "verworfen": erg["verworfen"],
-                "stand": erg["markt"]["stand"], "kurz": tc.get("kurz"), "fehler": tc.get("fehler")}
+                "stand": erg["markt"]["stand"],
+                "text": "Gespeichert. Neu gerechnet wird jetzt im Hintergrund (etwa 1–2 Minuten) – danach den Dienst "
+                        "daten mit bereich tarifcheck lesen."}
 
     async def async_tarifcheck_einstellen(self, eingabe: dict[str, Any]) -> dict[str, Any]:
         """Dienst ``tarifcheck_einstellen`` (ab 1.30.0, Karte): Smart Meter, Schwelle, Ladeleistung des Autos."""

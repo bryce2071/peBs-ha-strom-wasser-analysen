@@ -163,7 +163,8 @@ für Administratoren: unbenutzte Tags/Typen `pruefen`, `loeschen` – einzeln mi
 `behalten`, `nicht_behalten`, `wiederherstellen`; Dokumente eines Befunds `ausnehmen` bzw. `einbeziehen`),
 `tarifcheck_eintragen` (ab 1.30.0, nur für Administratoren: Recherche der Woche – `angebote` fest, variabel oder
 dynamisch, `rahmen` mit örtlichen Netzentgelten je Jahr, Grundversorgung, Terminmarkt und § 14a Modul 3, `notiz`,
-`quellen`; ohne `angebote` bleiben die bisherigen stehen), `tarifcheck_einstellen` (ab 1.30.0: `smart_meter`,
+`quellen`; ohne `angebote` bleiben die bisherigen stehen; ab 1.30.1 sofort gespeichert und im Hintergrund neu
+gerechnet, das Ergebnis danach mit `daten` lesen), `tarifcheck_einstellen` (ab 1.30.0: `smart_meter`,
 `schwelle_eur`, `auto_kwh_h`).
 
 ## Datenschutz

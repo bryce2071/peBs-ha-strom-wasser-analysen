@@ -480,7 +480,10 @@ nach „Strom“) dieser Integration, keine neue Integration (so gewählt vom Nu
   Tests: `tests/test_tarifcheck.py` (Rechnung von Hand nachgerechnet, fehlende Tage, Lesekopf-Ausfall, Auto, Terminmarkt,
   Stromsteuer 2027, Hinweise im Wechselfenster, Eingaben).
 - Speicher `daten["tarifcheck"]` = {markt, einstellungen, berichte}. `markt` schreibt nur der Dienst
-  `tarifcheck_eintragen` (Claude, nur Administratoren; ohne `angebote` bleiben die bisherigen und der Stand stehen),
+  `tarifcheck_eintragen` (Claude, nur Administratoren; ohne `angebote` bleiben die bisherigen und der Stand stehen;
+  ab 1.30.1 sofort gespeichert und im Hintergrund neu gerechnet – das dauert auf dem Yellow 1–2 Minuten, der Aufruf über
+  ha-mcp brach vorher mit „Bad Gateway“ ab und verlor die Liste der verworfenen Angebote; die Antwort hat kein `kurz`
+  mehr, das Ergebnis danach mit `daten`, bereich tarifcheck, lesen),
   `einstellungen` der Dienst `tarifcheck_einstellen` (Karte: smart_meter ja/nein/unbekannt, schwelle_eur Standard 50,
   auto_kwh_h Standard 10). `koordinator._tarif_bericht`: ein Bericht je ISO-Kalenderwoche (neuester Stand gilt, höchstens 60).
 - Örtliche Werte (Netzentgelt, Konzessionsabgabe, Messstelle je Jahr, Grundversorgung, Modul 3, Netzbetreiber) nur in
@@ -510,6 +513,12 @@ nach „Strom“) dieser Integration, keine neue Integration (so gewählt vom Nu
 - Wöchentliche Recherche: geplante Claude-Aufgabe „Stromtarif-Check“ (sonntags abends) liest `daten` mit
   `bereich: tarifcheck`, recherchiert Angebote für Postleitzahl und Verbrauch, örtliche Netzentgelte und Terminmarkt und
   ruft `tarifcheck_eintragen` auf. Preise nur als `plz_geprueft`, wenn sie für die Postleitzahl angezeigt wurden.
+  Erste Recherche am 28.12.2026 eingetragen (Vergleichsportal für die Postleitzahl, 2.500 kWh, nichts für den eigenen
+  Verbrauch geprüft).
+- Rechenweg (ab 1.30.1): Der mittlere Börsenpreis „für deinen Verbrauch“ gilt nur für die gemessenen Stunden – mit den
+  geschätzten Tagen steht der Jahresmittelwert daneben. Der Profilfaktor (gewichteter ÷ einfacher Börsenpreis der
+  gemessenen Stunden) nennt seinen Zeitraum; im Winter 2026 waren die Börsenpreise sehr hoch, der Faktor kann in
+  ruhigeren Jahren kleiner sein.
 
 ## Veröffentlichung: Lizenz, Haftungsausschluss, keine echten Daten
 

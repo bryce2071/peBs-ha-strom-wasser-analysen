@@ -638,7 +638,8 @@ def dynamisch(stunden: dict[int, float], wallbox: dict[Any, float] | None, spot:
                   "quelle": tm.get("quelle"), "stand": tm.get("stand"),
                   "text": tm.get("text"),
                   "rechenweg": f"{_kwh(kwh_jahr)} × ({_zahl(float(tm['base_eur_mwh']), 2)} €/MWh ÷ 10 × "
-                               f"{_zahl(pf, 3)} Profil = {_ct(sp)} netto × 1,19 + {_ct(a_t)} fester Anteil) + "
+                               f"{_zahl(pf, 3)} für dein Verbrauchsmuster = {_ct(sp)} netto × 1,19 + {_ct(a_t)} "
+                               "fester Anteil) + "
                                f"{_eur(best['grund'] + best['smart_meter_mehr'], 2)} Grundgebühren = "
                                f"{_eur(dyn_t, 2)} – dein Festpreis {_eur(fix_t, 2)}"}
 
@@ -724,7 +725,8 @@ def dynamisch(stunden: dict[int, float], wallbox: dict[Any, float] | None, spot:
         if pf:
             gruende.append({"icon": "mdi:chart-bell-curve", "text":
                             f"Dein Verbrauchsmuster zahlt {pf * 100:.0f} % des mittleren Börsenpreises "
-                            f"({_ct(spot_gew)} statt {_ct(spot_mittel)} netto je kWh)"
+                            f"({_ct(spot_gew)} statt {_ct(spot_mittel)} netto je kWh, gemessen "
+                            f"{_de(min(gemessen_tage))} – {_de(max(gemessen_tage))})"
                             + (" – mehr als der Durchschnitt, weil du vor allem dann Strom brauchst, wenn er teuer "
                                "ist." if pf > 1.02 else " – weniger als der Durchschnitt." if pf < 0.98 else ".")})
     if pauschal and not best["enthaelt_netz"]:
@@ -786,9 +788,15 @@ def dynamisch(stunden: dict[int, float], wallbox: dict[Any, float] | None, spot:
         rw.append({"schritt": "Fehlende Tage", "text":
                    f"{len(fehlend)} Tage ohne Stundenwerte – der Jahresverbrauch ({_kwh(kwh_jahr)}) ist mit den "
                    "gemessenen Stunden schon erreicht, geschätzt wird nichts dazu."})
+    # ab 1.30.1: der Mittelwert der gemessenen Stunden ist nicht der des ganzen Jahres (fehlende Tage kommen dazu)
+    mw_best = 1 + MWST if best_o.get("spot_mwst", True) else 1.0
+    spot_jahr = best["spot_kosten"] / mw_best / kwh_gesamt * 100 if kwh_gesamt else None
+    mittel_text = f"in den gemessenen Stunden im Mittel {_ct(spot_gew)} netto je kWh"
+    if kwh_fehl and spot_jahr is not None:
+        mittel_text += f", mit den geschätzten Tagen übers ganze Jahr {_ct(spot_jahr)}"
     rw.append({"schritt": "Börsenpreis", "text":
                f"Je Stunde kWh × Börsenpreis, zusammengezählt, plus 19 % Mehrwertsteuer = {_eur(best['spot_kosten'], 2)} "
-               f"(für deinen Verbrauch im Mittel {_ct(spot_gew)} netto je kWh)."})
+               f"({mittel_text})."})
     if b_jetzt and not best["enthaelt_netz"]:
         rw.append({"schritt": "Fester Anteil", "text":
                    f"Netzentgelt {_ct3(b_jetzt['netz_ct'])} + Konzessionsabgabe {_ct3(b_jetzt['konzession_ct'])} + "

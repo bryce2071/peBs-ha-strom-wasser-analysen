@@ -671,7 +671,7 @@
     },
     "tarifcheck_eintragen": {
       "name": "Tariff check: enter research",
-      "description": "Stores the weekly research (for Claude): electricity offers (fixed, variable or dynamic), local network charges per year, default supply, futures market, section 14a module 3, a note and sources. The tariff check is recalculated afterwards.",
+      "description": "Stores the weekly research (for Claude): electricity offers (fixed, variable or dynamic), local network charges per year, default supply, futures market, section 14a module 3, a note and sources. It is saved at once and recalculated in the background (about 1–2 minutes); read the result afterwards with the daten action (bereich tarifcheck).",
       "fields": {
         "angebote": {
           "name": "Offers",
