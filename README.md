@@ -87,6 +87,8 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
   entscheidet, der Assistent prüft und trägt ein (nur Dokumente des Befunds, vorhandene Namen, Tags nur dazu, nichts
   überschreiben). Neue Tags oder Typen und das Löschen von Doppeln (in den Papierkorb, Tags und Notizen gehen vorher
   ans behaltene Dokument) sind Vorschläge, die erst „Übernehmen“ umsetzt; „Rückgängig“ nimmt einen Auftrag zurück.
+  Posteingang (ab 1.33.0): je Dokument eine Zeile mit dem, was gesetzt ist und was fehlt; mit peBs Assistent und peBs
+  Einkäufe auch Ablageort, offene Aufgaben und nicht lesbare Zeilen von Kassenzetteln.
   Offenes und Erledigtes stehen getrennt (ab 1.32.0): Abgehaktes und fertige Aufträge ganz unten zugeklappt unter
   „Erledigt“ – mit Ergebnis und „Rückgängig“. Kommen neue Dokumente dazu, geht ein abgehakter Befund wieder auf. „So lassen“ nimmt Dokumente aus einem Befund. **Nochmals prüfen** liest nur die Paperless-Übersicht neu und zählt
   die Befunde sofort neu (nach jedem Auftrag von selbst). **Unbenutzte Tags und Typen** lassen sich einzeln oder alle

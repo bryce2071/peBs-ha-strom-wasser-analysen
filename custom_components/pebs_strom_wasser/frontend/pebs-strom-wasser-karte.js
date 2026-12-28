@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.32.1";
+const VERSION = "1.33.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -2855,6 +2855,7 @@ class PebsStromWasserKarte extends HTMLElement {
       this._fehler = null;
       this._plHandAufraeumen();
       if (this._karte === "ordnung") this._plFragenLaden(); // Aufträge an Claude (ab 1.15.0), läuft nebenher
+      if (this._karte === "ordnung") this._eingangLaden(); // Stand je Dokument im Posteingang (ab 1.33.0)
     } catch (err) {
       this._fehler = err?.message || String(err);
     }
@@ -3116,6 +3117,8 @@ class PebsStromWasserKarte extends HTMLElement {
         "<b>Neu in 1.11 – eigene Karte:</b> Erbe &amp; Vorsorge war bisher ein Bereich der Karte Strom &amp; Wasser und steht jetzt für sich: Karte „peBs Erbe &amp; Vorsorge“ (<code>type: custom:pebs-vorsorge-karte</code>), im Dashboard Finanzen als eigener Tab „Erbe &amp; Vorsorge“. Die Hinweise zu Testament, Vorsorgevollmacht, Sorgerechtsverfügung und Co. stehen nur noch hier, nicht mehr in „Das Wichtigste jetzt“ von Strom &amp; Wasser. Häkchen, Notizen, Antworten und angelegte Aufgaben sind dieselben wie vorher.",
       ],
       ordnung: [
+        "<b>Neu in 1.33 – Posteingang mit Fakten:</b> Jedes Dokument im Posteingang hat eine eigene Zeile. Darunter steht mit ✓ und ✗, was gesetzt ist und was fehlt (Absender, Dokumenttyp, Tag – beim Tag auch, welcher passt und woran das gezählt ist, mit Knopf zum Setzen), wo die Datei in Synology Drive liegt und ob Aufgaben offen sind. Bei Kassenzetteln: ob er in Einkäufe angekommen ist, ob die Summe stimmt und welche Zeilen nicht lesbar waren – <b>„Zeilen mit Bild eintragen“</b> springt zum Formular mit dem Bild der Zeile. Antippen öffnet das Dokument im <b>Persönlichen Assistenten</b>, auch bei den anderen Befunden; nur was er nicht kennt, öffnet sich in Paperless.",
+        "<b>Was mit den Dokumenten passiert:</b> Sie bleiben immer in Paperless. Sind Absender, Dokumenttyp und ein inhaltlicher Tag gesetzt, verlieren sie nur die Markierung „Posteingang“ und verschwinden damit hier – das passiert jetzt auch sofort beim Prüfen. Gelöscht wird nichts; nur bestätigte Doppel kommen in den Papierkorb. Was über den Persönlichen Assistenten kam, liegt zusätzlich in Synology Drive.",
         "<b>Neu in 1.32.1 – Erledigtes sieht erledigt aus:</b> Hinter <b>„Erledigt“</b> und „Zurückgestellt“ steht die Anzahl nur noch in Klammern, z. B. „Erledigt (3)“ – eine orange Zahl heißt immer: Hier ist noch etwas offen. Fertige Aufträge heißen auch so: <b>„Posteingang abgearbeitet“</b> statt „Posteingang abarbeiten“. Wartet noch ein Teil auf dich oder gab es Fehler, steht „teilweise erledigt“ dabei. „Teil 1 von 2“ heißt: Es waren mehr als 20 Dokumente, Claude hat sie in zwei Paketen bearbeitet.",
         "<b>Neu in 1.32 – Offenes und Erledigtes getrennt:</b> Unter <b>„Was noch zu tun ist“</b> steht nur, was noch offen ist: offene Befunde, laufende Aufträge, neue Antworten von Claude und Vorschläge, denen dein OK fehlt. Alles andere steht ganz unten zugeklappt unter <b>„Erledigt“</b> – abgehakte Befunde, fertige Aufträge (je Auftrag eine Zeile, aufgeklappt mit Antwort, Ergebnis und „Rückgängig“), entschiedene Vorschläge, zuletzt Gelöschtes und bewusst so Gelassenes. Ist ein Auftrag nur teilweise erledigt, steht der offene Teil oben und der erledigte unten. Zurückgestelltes hat einen eigenen zugeklappten Bereich. Nichts ist mehr ausgegraut.",
         "<b>Neu in 1.32 – Haken mit Gedächtnis:</b> Kommen nach dem Abhaken neue Dokumente zu einem Befund dazu, geht er von selbst wieder auf und zeigt „wieder offen: … neu dazugekommen“. „Ignoriert“ und „nein – mache ich nicht“ bleiben zu. Wartet zu einem abgehakten Befund noch ein Vorschlag von Claude auf dich, bleibt er oben stehen, bis du entschieden hast.",
@@ -3208,6 +3211,9 @@ class PebsStromWasserKarte extends HTMLElement {
     }
     if (a === "zusammenfuehren") return this._zusammenfuehren(el);
     if (a === "pl-pruefen") return this._plPruefen(el);
+    if (a === "eingang-oeffnen") return this._eingangOeffnen({ ansicht: "dokument", dokument: el.dataset.dok });
+    if (a === "eingang-zeilen") return this._eingangOeffnen({ ansicht: "entscheiden", ziel: "pebs_einkaeufe", gruppe: "kategorie" });
+    if (a === "eingang-tag") return this._eingangTag(el);
     if (a === "pl-claude") return this._plStarten(el);
     if (a === "pl-auftrag") return this._plAuftrag(el);
     if (a === "pl-weg") return this._plWeg(el);
@@ -4624,7 +4630,10 @@ class PebsStromWasserKarte extends HTMLElement {
   _befundDoks(b) {
     const alle = (b.dokumente && b.dokumente.length ? b.dokumente : b.beispiele) || [];
     if (!alle.length) return "";
-    const link = (x) => (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.titel || x.id)}</a>` : esc(x.titel || x.id));
+    if (b.id === "ordnung_posteingang" && alle[0].fehlt) return this._eingangZeilen(b, alle);
+    const dokImAssistenten = (x) => this._eingang?.dok?.[String(x.id)]?.dokument;
+    const link = (x) => (dokImAssistenten(x) ? `<button class="link" data-aktion="eingang-oeffnen" data-dok="${esc(dokImAssistenten(x))}" title="Im Persönlichen Assistenten öffnen">${esc(x.titel || x.id)}</button>`
+      : x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.titel || x.id)}</a>` : esc(x.titel || x.id));
     const rest = alle.slice(8);
     const fehlt = Math.max(0, (b.anzahl || 0) - alle.length);
     const key = `ordnung-alle-${b.id}`;
@@ -4633,6 +4642,95 @@ class PebsStromWasserKarte extends HTMLElement {
       ? `<details class="b-alle" data-hilfe="${esc(key)}"${this._hilfeOffen.has(key) ? " open" : ""}><summary>Alle ${b.anzahl} zeigen (+${rest.length + fehlt})</summary>${rest.map(link).join(" · ")}${fehlt ? ` … (+${fehlt})` : ""}</details>`
       : (fehlt ? ` … (+${fehlt})` : "");
     return `<div class="klein">${alle.slice(0, 8).map(link).join(" · ")}${mehr}</div>`;
+  }
+
+  // ------------------------------------------------------------------ Posteingang: je Dokument eine Zeile (ab 1.33.0)
+  // Fakten statt Vermutungen: was gesetzt ist, was fehlt und warum, wo die Datei in Synology Drive liegt, offene Aufgaben
+  // (pebs_assistent.dokument_stand) und beim Kassenzettel, ob jede Zeile in peBs Einkäufe steht (pebs_einkaeufe.bon_stand).
+  // Antippen öffnet das Dokument im Persönlichen Assistenten, nicht in Paperless.
+
+  async _eingangLaden() {
+    // alle Befunde: Auch dort öffnet ein Titel das Dokument im Assistenten, wenn er es kennt
+    const ids = [...new Set((this._d?.ordnung?.befunde || []).flatMap((b) => (b.dokumente || []).map((x) => x.id)))];
+    if (!ids.length || !this._hass || this._eingangLaeuft) return;
+    this._eingangLaeuft = true;
+    const hole = async (domain, service) => {
+      if (!this._hass.services?.[domain]?.[service]) return null;
+      try { return await this._ruf(domain, service, { paperless_ids: ids }); } catch (_err) { return null; }
+    };
+    const [dok, bon] = await Promise.all([hole(ASSISTENT, "dokument_stand"), hole("pebs_einkaeufe", "bon_stand")]);
+    this._eingangLaeuft = false;
+    const neu = { dok: dok?.dokumente || null, bon: bon?.bons || null };
+    const stand = JSON.stringify(neu);
+    if (stand === this._eingangText) return;
+    this._eingangText = stand;
+    this._eingang = neu;
+    this._render();
+  }
+
+  _eingangZeilen(b, alle) {
+    const st = this._eingang || {};
+    const punkt = (gut, text) => (gut === "info" ? `<li class="info"><ha-icon icon="mdi:information-outline"></ha-icon><span>${text}</span></li>` : `<li class="${gut === null ? "offen" : gut ? "gut" : "fehlt"}"><ha-icon icon="${gut === null ? "mdi:progress-clock" : gut ? "mdi:check" : "mdi:close"}"></ha-icon><span>${text}</span></li>`);
+    const WOHER = { absender_typ: "vom selben Absender und Typ", typ: "vom selben Dokumenttyp", absender: "vom selben Absender" };
+    const wartet = new Set(this._plAuftraege(b).flatMap((x) => this._plVorschlaege(x, true).flatMap(([v]) => v.dokumente || [])).map((x) => Number(x?.id ?? x?.paperless_id ?? x)));
+    return `<div class="eingang">${alle.map((d) => {
+      const dok = st.dok?.[String(d.id)];
+      const bon = st.bon?.[String(d.id)];
+      const kassenzettel = bon || /kassen(bon|zettel)/i.test(`${d.typ} ${d.titel}`);
+      const punkte = [];
+      punkte.push(d.korrespondent ? punkt(true, `Absender: ${esc(d.korrespondent)}`) : punkt(false, "Absender fehlt – es ist kein Korrespondent eingetragen"));
+      punkte.push(d.typ ? punkt(true, `Dokumenttyp: ${esc(d.typ)}`) : punkt(false, "Dokumenttyp fehlt – es ist keiner eingetragen"));
+      if ((d.tags || []).length) punkte.push(punkt(true, `Tag: ${d.tags.map(esc).join(", ")}`));
+      else {
+        const v = d.tag_vorschlag;
+        punkte.push(punkt(false, `<b>Tag fehlt</b> – es ist kein inhaltlicher Tag eingetragen, nur deshalb${d.fehlt.length > 1 ? " (und wegen des oben Fehlenden)" : ""} liegt es noch hier.${v
+          ? ` Passend: <b>„${esc(v.name)}“</b> – den tragen ${v.anzahl} von ${v.von} Dokumenten ${WOHER[v.grund] || ""}.${this._hass?.services?.pyscript?.paperless_ordnung_tags_setzen ? `<div class="knoepfe klein"><button class="knopf" data-aktion="eingang-tag" data-pid="${esc(d.id)}" data-name="${esc(v.name)}"><ha-icon icon="mdi:tag-plus-outline"></ha-icon><span>Tag „${esc(v.name)}“ setzen</span></button></div>` : ""}`
+          : " Ähnliche Dokumente tragen keinen gemeinsamen Tag, deshalb kein Vorschlag."}`));
+      }
+      if (wartet.has(Number(d.id))) punkte.push(punkt(null, "Vorschlag von Claude steht unten – dein OK fehlt noch"));
+      if (st.dok) {
+        if (!dok) punkte.push(punkt("info", `Kam nicht über den Persönlichen Assistenten – er kennt es nicht und hat es nicht nach Synology Drive gelegt.${d.url ? ` <a href="${esc(d.url)}" target="_blank" rel="noopener">In Paperless ansehen</a>` : ""}`));
+        else {
+          punkte.push(dok.drive ? punkt(true, `Synology Drive${dok.einsortiert ? "" : " (noch nicht einsortiert)"}: ${esc(dok.drive)}`) : punkt(false, "Liegt nicht in Synology Drive"));
+          if (!dok.ausgewertet) punkte.push(punkt(null, "Von Claude noch nicht ausgewertet"));
+          else punkte.push(dok.aufgaben ? punkt(null, `${dok.aufgaben} offene Aufgabe${dok.aufgaben === 1 ? "" : "n"}`) : punkt(true, "Keine offenen Aufgaben"));
+        }
+      }
+      if (st.bon && kassenzettel) {
+        if (!bon) punkte.push(punkt(false, "Kassenzettel ist nicht in Einkäufe angekommen"));
+        else {
+          const u = bon.unlesbar || [];
+          const n = bon.zeilen;
+          punkte.push(bon.zaehlt ? punkt(true, `Kassenzettel in Einkäufe: ${n} Zeile${n === 1 ? "" : "n"}`) : punkt(null, "Kassenzettel in Einkäufe, zählt dort nicht mit (so eingestellt)"));
+          punkte.push(bon.stimmt ? punkt(true, `Summe stimmt: ${eur(bon.summe)}`) : punkt(false, `Summe stimmt nicht: auf dem Bon ${eur(bon.summe)}, Abweichung ${eur(bon.differenz)}`));
+          if (!u.length) punkte.push(punkt(true, "Jede Zeile gelesen"));
+          else punkte.push(punkt(bon.liest_neu ? null : false, `<b>${u.length} von ${n} Zeilen nicht lesbar:</b> ${u.map((x) => `Zeile ${x.nr} (${eur(x.preis)})`).join(", ")}${bon.liest_neu ? " – Claude liest sie gerade noch einmal am Bild" : ""}<div class="knoepfe klein"><button class="knopf" data-aktion="eingang-zeilen"><ha-icon icon="mdi:receipt-text-edit-outline"></ha-icon><span>Zeilen mit Bild eintragen</span></button></div>`));
+        }
+      }
+      const fehlt = punkte.filter((x) => x.startsWith('<li class="fehlt"')).length;
+      const offen = punkte.filter((x) => x.startsWith('<li class="offen"')).length;
+      const urteil = fehlt ? `<span class="chip fehlt">${fehlt} offen</span>` : offen ? `<span class="chip">läuft</span>` : `<span class="chip gut">alles in Ordnung</span>`;
+      const titel = `${esc(d.titel || `Dokument ${d.id}`)}${d.datum ? ` <span class="klein">${esc(datum(d.datum))}</span>` : ""}`;
+      return `<div class="e-dok"><div class="e-kopf">${dok ? `<button class="link" data-aktion="eingang-oeffnen" data-dok="${esc(dok.dokument)}" title="Im Persönlichen Assistenten öffnen">${titel}</button>` : `<b>${titel}</b>`}${urteil}</div>
+        <ul class="klein e-punkte">${punkte.join("")}</ul>${!d.fehlt.length ? `<div class="klein">Vollständig – Home Assistant nimmt es von selbst aus dem Posteingang. Hast du es selbst dorthin zurückgelegt, bleibt es liegen.</div>` : ""}</div>`;
+    }).join("")}</div>`;
+  }
+
+  async _eingangOeffnen(ziel) {
+    const pa = window.pebsAssistent;
+    const ok = pa?.oeffnen ? await pa.oeffnen(this._hass, { ...ziel, zurueck: location.pathname + location.search, zurueckText: "Zurück zur Paperless-Ordnung", herkunft: "Paperless-Ordnung" }) : false;
+    if (!ok) this._meldung("Die Karte des Persönlichen Assistenten steht auf keinem Dashboard.");
+  }
+
+  // Den vorgeschlagenen (vorhandenen) Tag setzen – danach nimmt die Regel das Dokument aus dem Posteingang
+  async _eingangTag(el) {
+    return this._sp.speichern(el, async () => {
+      const r = await this._ruf("pyscript", "paperless_ordnung_tags_setzen", { zuordnung: { [el.dataset.pid]: [el.dataset.name] }, notiz: "Paperless-Ordnung: Posteingang" });
+      if (typeof r.fehler === "string" && r.fehler) return r.fehler;
+      const p = await this._ruf(DOMAIN, "paperless_pruefen", {});
+      await this._laden();
+      return p.ok !== false;
+    }, { laeuft: "Wird gesetzt …", ok: "✓ Tag gesetzt", fehler: "✗ Nicht gesetzt" });
   }
 
   // ------------------------------------------------------------------ Paperless aufräumen lassen (ab 1.15.0)
@@ -5459,6 +5557,11 @@ class PebsStromWasserKarte extends HTMLElement {
       .meldung-knopf { font-size: 13px; font-weight: 600; margin-left: 6px; text-decoration: underline; text-underline-offset: 2px; vertical-align: baseline; }
       .meldung-knopf ha-icon { --mdc-icon-size: 15px; vertical-align: -2px; margin-right: 2px; }
       /* Hinweise abhaken (ab 1.26.0) – wie „Zu tun“ im peBs Assistenten */
+      .eingang { display: grid; gap: 8px; margin: 6px 0; } .e-dok { border: 1px solid var(--linie, var(--divider-color)); border-radius: 10px; padding: 8px 10px; }
+      .e-kopf { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; } .e-kopf .link { font-weight: 600; text-decoration: underline; text-underline-offset: 2px; min-height: 32px; }
+      .e-punkte { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; } .e-punkte li { display: flex; gap: 6px; align-items: flex-start; overflow-wrap: anywhere; } .e-punkte li > span { min-width: 0; }
+      .e-punkte ha-icon { flex: none; --mdc-icon-size: 16px; } .e-punkte .gut > ha-icon { color: ${STATUS_FARBE.gut}; } .e-punkte .fehlt > ha-icon { color: var(--error-color, #c62828); }
+      .chip.fehlt { color: var(--error-color, #c62828); border-color: color-mix(in srgb, var(--error-color, #c62828) 50%, transparent); }
       .b-kopf > .haken { flex: none; border: 0; background: none; cursor: pointer; padding: 0; color: var(--ink2); line-height: 0; }
       .haken ha-icon { --mdc-icon-size: 22px; } .haken.an { color: ${STATUS_FARBE.gut}; } .haken.an.ohne-tun { color: var(--ink2); }
       .befund.erledigt:not(.ohne-tun) .b-kopf b { text-decoration: line-through; } .befund.ohne-tun .b-kopf b { font-style: italic; }

@@ -268,3 +268,21 @@ def test_wieder_offen_alte_antwort_nach_eingang():
     assert ordnung.wieder_offen(_befund(1, 2, 3), inv, {"ordnung_posteingang": a}, "Z")["ordnung_posteingang"][
         "neu_dazu"] == [2]
     assert ordnung.wieder_offen(_befund(1, 3), inv, {"ordnung_posteingang": a}, "Z") == {}
+
+
+def test_posteingang_je_dokument_was_fehlt():
+    """Ab 1.33.0: Fakten je Dokument – was gesetzt ist, was fehlt, welcher Tag passt und woran das gezählt ist."""
+    tags = [{"id": 1, "name": "Einkauf"}, {"id": 2, "name": "HA-Import"}, {"id": 9, "name": "_neu", "is_inbox_tag": True}]
+    docs = [{"id": i, "title": f"Bon {i}", "created": "2026-12-01", "correspondent": 1, "document_type": 1, "tags": t}
+            for i, t in ((1, [1]), (2, [1, 2]), (3, [2]), (4, [9, 2]), (5, [9, 1]))]
+    docs.append({"id": 6, "title": "Brief", "created": "2026-12-01", "correspondent": None, "document_type": None, "tags": [9]})
+    inv = {"url": "https://paperless.example", "dokumente": docs, "tags": tags,
+           "typen": [{"id": 1, "name": "Kassenbon"}], "korrespondenten": [{"id": 1, "name": "Laden Muster"}]}
+    b = next(x for x in ordnung.analysieren(inv, "2026-12-28")["befunde"] if x["id"] == "ordnung_posteingang")
+    d = {x["id"]: x for x in b["dokumente"]}
+    assert b["anzahl"] == 3 and "Meist" not in b["text"]
+    assert d[4]["fehlt"] == ["tag"] and d[4]["korrespondent"] == "Laden Muster" and d[4]["typ"] == "Kassenbon"
+    assert d[4]["tag_vorschlag"] == {"id": 1, "name": "Einkauf", "anzahl": 3, "von": 3, "grund": "absender_typ"}
+    assert d[5]["fehlt"] == [] and d[5]["tags"] == ["Einkauf"]
+    assert d[6]["fehlt"] == ["korrespondent", "dokumenttyp", "tag"] and "tag_vorschlag" not in d[6]
+    assert "ein inhaltlicher Tag bei 2" in b["text"] and "Vollständig: 1." in b["text"]

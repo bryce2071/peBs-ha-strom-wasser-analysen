@@ -12,9 +12,11 @@ import uuid
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -107,6 +109,8 @@ LEER: dict[str, Any] = {
 }
 ORDNUNG_GELOESCHT_MAX = 30
 ORDNUNG_AUSNAHMEN_MAX = 500  # Dokumente je Befund
+ABLEGEN_DIENST = ("pyscript", "paperless_ordnung_posteingang")  # nimmt Vollständiges aus dem Posteingang (falls vorhanden)
+ABLEGEN_WARTEN_S = 3
 EREIGNIS_ASSISTENT = "pebs_assistent_paperless_geaendert"  # peBs Assistent hat in Paperless aufgeräumt (ab 1.39.0)
 NACH_AENDERUNG_S = 20  # so lange sammeln, dann die Paperless-Übersicht neu lesen
 HISTORIE_MAX = 300
@@ -184,6 +188,11 @@ class Uebersicht:
         self._abmelden.append(async_track_time_interval(self.hass, self._zeitplan, dt.timedelta(hours=stunden)))
         # peBs Assistent hat in Paperless aufgeräumt: Übersicht neu, damit erledigte Befunde gleich verschwinden
         self._abmelden.append(self.hass.bus.async_listen(EREIGNIS_ASSISTENT, self._paperless_geaendert))
+        # ab 1.33.0: Die Zahl „Dokumente im Posteingang“ der Paperless-ngx-Integration ändert sich → neu prüfen
+        zaehler = [e.entity_id for e in er.async_get(self.hass).entities.values()
+                   if e.platform == "paperless_ngx" and str(e.unique_id).endswith("documents_inbox")]
+        if zaehler:
+            self._abmelden.append(async_track_state_change_event(self.hass, zaehler, self._eingang_geaendert))
 
     async def async_stop(self) -> None:
         for ab in self._abmelden:
@@ -1083,6 +1092,8 @@ class Uebersicht:
             raise quellen.QuellenFehler("Kein Paperless-Zugang – in den Optionen die Paperless-ngx-Integration wählen.")
         async with self._pruef_sperre:
             inventar = await quellen.paperless_inventar(self.hass, zugang)
+            if await self._eingang_ablegen(inventar):
+                inventar = await quellen.paperless_inventar(self.hass, zugang)
             self.daten["inventar"] = inventar
             self.daten["inventar_zeit"] = dt_util.now().isoformat(timespec="seconds")
             await self._ordnung_neu()
@@ -1092,6 +1103,34 @@ class Uebersicht:
         return {"ok": True, "stand": self.daten["inventar_zeit"], "befunde": befunde,
                 "text": "Paperless neu geprüft: " + (", ".join(f"{b['titel']} {b['anzahl']}"
                                                               for b in o.get("befunde") or []) or "alles ordentlich")}
+
+    async def _eingang_ablegen(self, inventar: dict[str, Any]) -> bool:
+        """Ab 1.33.0: Vollständiges gleich erledigen – liegt etwas mit Absender, Typ und inhaltlichem Tag im Posteingang,
+        die Regel in Home Assistant sofort anstoßen (sonst liefe sie erst mit ihrer Automation)."""
+        if not self.hass.services.has_service(*ABLEGEN_DIENST):
+            return False
+        o = await self.hass.async_add_executor_job(ordnung.analysieren, inventar, self._heute())
+        fertig = [d["id"] for b in o["befunde"] if b["id"] == "ordnung_posteingang" for d in b["dokumente"]
+                  if not d.get("fehlt")]
+        if not fertig:
+            return False
+        try:
+            async with asyncio.timeout(60):
+                erg = await self.hass.services.async_call(*ABLEGEN_DIENST, {"ausloeser": "Paperless-Ordnung"},
+                                                          blocking=True, return_response=True)
+        except Exception as err:  # noqa: BLE001 – ein fremder Dienst darf das Prüfen nicht verhindern
+            _LOGGER.warning("Posteingang: Vollständiges nicht abgelegt: %s", err)
+            return False
+        if not (erg or {}).get("abgelegt"):
+            return False
+        await asyncio.sleep(ABLEGEN_WARTEN_S)  # Paperless entfernt den Tag mit etwas Verzögerung
+        return True
+
+    @callback
+    def _eingang_geaendert(self, ereignis: Any) -> None:
+        alt, neu = ereignis.data.get("old_state"), ereignis.data.get("new_state")
+        if alt and neu and alt.state != neu.state and str(neu.state).isdigit() and str(alt.state).isdigit():
+            self._paperless_geaendert()
 
     def _paperless_geaendert(self, _ereignis: Any = None) -> None:
         """Ereignis von peBs Assistent: kurz sammeln (mehrere Teilaufträge), dann neu prüfen."""

@@ -231,7 +231,15 @@ Entschieden beim ersten Lauf mit echten Daten – nicht zurückdrehen, ohne den 
   - In Paperless stehen Korrespondenten und Dokumenttypen seit 14.12.2026 auf Zuweisung „Automatisch“, Tags bewusst
     nicht (sonst hängt Paperless an Importe des peBs Assistenten eigene Tags). Neue Korrespondenten und Typen deshalb
     mit „Automatisch“ anlegen (wie „… neu anlegen“ ab 1.16.0).
-- Folge für die Karte: Im Befund zum Posteingang stehen meist nur Dokumente, denen noch etwas fehlt.
+- Karte ab 1.33.0 (Wunsch vom 28.12.2026: „Fakten, keine Vermutungen – pro Dokument eine Zeile, darunter was gut und
+  schlecht ist“): `ordnung.eingang_stand` (gesetzt/fehlt je Dokument), `tag_vorschlag` (häufigster inhaltlicher Tag
+  ähnlicher Dokumente, mit Zählung), `STATUS_TAGS` = dieselben Ausnahmen wie die Regel oben – dort mitziehen. Karte:
+  `_eingangZeilen`, `_eingangLaden` (Dienste `pebs_assistent.dokument_stand` ab 1.101.0 und `pebs_einkaeufe.bon_stand` ab
+  1.11.0; fehlen sie, entfallen nur deren Zeilen), `_eingangTag` (`pyscript.paperless_ordnung_tags_setzen`). Titel öffnen
+  den Persönlichen Assistenten, nicht Paperless – auch in den anderen Befunden (nur Unbekanntes öffnet Paperless).
+- `koordinator._eingang_ablegen`: beim Prüfen Vollständiges sofort ablegen lassen (ruft die Regel oben einmal);
+  `_eingang_geaendert`: Zähler „Dokumente im Posteingang“ der Paperless-ngx-Integration ändert sich → neu prüfen.
+- Dokumente bleiben immer in Paperless; es fällt nur der Posteingangs-Tag weg. Nur bestätigte Doppel → Papierkorb.
 - Weitere Hilfsdienste für Claude im Chat in derselben Datei (Präfix `pyscript.paperless_ordnung_`): `liste`, `text`,
   `lesen` (nur lesen), `tags_setzen`, `tags_entfernen`, `tag_anlegen`, `papierkorb`, `zuordnung_automatisch`,
   `rueckgaengig`, `pruefen`; Protokoll `pyscript/paperless_ordnung_protokoll.json`. Den Paperless-Schlüssel nehmen sie

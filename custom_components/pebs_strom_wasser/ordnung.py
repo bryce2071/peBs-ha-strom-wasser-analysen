@@ -37,6 +37,9 @@ AKTIONEN = {
     "ordnung_ohne_tag": {"was": "tags", "knopf": "Tags vergeben"},
 }
 DOPPEL_GRUPPEN_MAX = 100
+# Tags, die nur einen Zustand beschreiben: Ein Dokument mit nur diesen Tags bleibt im Posteingang (dieselbe Regel wie
+# beim Ablegen in Home Assistant, siehe CLAUDE.md „Paperless-Posteingang“)
+STATUS_TAGS = {"_todo", "ha-import", "bezahlt"}
 # Zusammenführen: Art → (Pfad in der Paperless-API, Filter für deren Dokumente, Satzteil für die Rückmeldung)
 ARTEN = {
     "korrespondent": ("correspondents", "correspondent__id", "den Korrespondenten"),
@@ -154,6 +157,53 @@ def doppel_gruppen(docs: list[dict[str, Any]]) -> list[list[int]]:
                 if nr not in g:
                     g.append(nr)
     return sorted((sorted(g) for g in gruppen.values() if len(g) > 1), key=lambda g: -g[-1])[:DOPPEL_GRUPPEN_MAX]
+
+
+def _inhaltliche(dk: dict[str, Any], tags: dict[Any, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Tags eines Dokuments, die etwas über den Inhalt sagen (ohne Posteingang und Zustands-Tags)."""
+    return [t for t in (tags.get(x) for x in dk.get("tags") or []) if t and not t.get("is_inbox_tag")
+            and str(t.get("name") or "").strip().lower() not in STATUS_TAGS]
+
+
+def tag_vorschlag(dk: dict[str, Any], docs: list[dict[str, Any]], tags: dict[Any, dict[str, Any]]
+                  ) -> dict[str, Any] | None:
+    """Welcher Tag fehlt (ab 1.33.0)? Gezählt an den Dokumenten mit demselben Absender und Typ, sonst mit demselben Typ,
+    sonst mit demselben Absender: der Tag, den mindestens die Hälfte davon trägt (mindestens zwei Dokumente)."""
+    k, t = dk.get("correspondent"), dk.get("document_type")
+    for grund, passt in (("absender_typ", lambda x: k and t and (x.get("correspondent"), x.get("document_type")) == (k, t)),
+                         ("typ", lambda x: t and x.get("document_type") == t),
+                         ("absender", lambda x: k and x.get("correspondent") == k)):
+        mit_tag = [i for i in (_inhaltliche(x, tags) for x in docs if x["id"] != dk["id"] and passt(x)) if i]
+        zahl = Counter(i["id"] for liste in mit_tag for i in {i["id"]: i for i in liste}.values())
+        if zahl:
+            nr, n = zahl.most_common(1)[0]
+            if n >= 2 and 2 * n >= len(mit_tag):
+                return {"id": nr, "name": tags[nr]["name"], "anzahl": n, "von": len(mit_tag), "grund": grund}
+    return None
+
+
+def eingang_stand(dk: dict[str, Any], docs: list[dict[str, Any]], tags: dict[Any, dict[str, Any]],
+                  typen: dict[Any, dict[str, Any]], korr: dict[Any, dict[str, Any]]) -> dict[str, Any]:
+    """Ein Dokument im Posteingang (ab 1.33.0): was gesetzt ist und was genau fehlt – ohne Vermutungen."""
+    k = (korr.get(dk.get("correspondent")) or {}).get("name") or ""
+    t = (typen.get(dk.get("document_type")) or {}).get("name") or ""
+    inhalt = [str(x["name"]) for x in _inhaltliche(dk, tags)]
+    fehlt = [name for name, da in (("korrespondent", k), ("dokumenttyp", t), ("tag", inhalt)) if not da]
+    aus: dict[str, Any] = {"korrespondent": k, "typ": t, "tags": inhalt, "fehlt": fehlt}
+    if "tag" in fehlt and (v := tag_vorschlag(dk, docs, tags)):
+        aus["tag_vorschlag"] = v
+    return aus
+
+
+def eingang_text(liste: list[dict[str, Any]]) -> str:
+    """Satz über den Zeilen: was wie oft fehlt."""
+    namen = {"korrespondent": "der Absender (Korrespondent)", "dokumenttyp": "der Dokumenttyp", "tag": "ein inhaltlicher Tag"}
+    zahl = Counter(f for x in liste for f in x.get("fehlt") or [])
+    teile = [f"{namen[f]} bei {zahl[f]}" for f in namen if zahl[f]]
+    fertig = sum(1 for x in liste if not x.get("fehlt"))
+    return ("Ein Dokument verlässt den Posteingang von selbst, sobald Absender, Dokumenttyp und ein inhaltlicher Tag "
+            "gesetzt sind. " + (f"Es fehlt: {', '.join(teile)}." if teile else "Es fehlt nichts mehr.")
+            + (f" Vollständig: {fertig}." if fertig and teile else ""))
 
 
 def _int(x: Any) -> int | None:
@@ -317,9 +367,8 @@ def analysieren(inv: dict[str, Any], heute_iso: str, behalten: list[dict[str, An
            "In Paperless liegen Dokumente, die nach Zugangsdaten aussehen. Paperless ist kein Tresor: Volltextsuche, "
            "Vorschaubilder und Backups machen sie leicht auffindbar. Besser in den Passwortmanager übernehmen und hier "
            "löschen.", sensibel_docs, "hoch", [ref(x) for x in sensibel_docs])
-    befund("posteingang", "Dokumente im Posteingang", "Diese Dokumente liegen in Paperless noch im Posteingang. Meist fehlt "
-           "noch etwas, zum Beispiel ein passender Tag.",
-           im_eingang, "mittel", [ref(x) for x in im_eingang])
+    eingang = [{**ref(x), **eingang_stand(x, docs, tags, typen, korr)} for x in im_eingang]
+    befund("posteingang", "Dokumente im Posteingang", eingang_text(eingang), im_eingang, "mittel", eingang)
     befund("unplausibel", "Unplausibles Ausstellungsdatum",
            "Datum vor 1990 oder in der Zukunft – meist hat die Texterkennung ein falsches Datum übernommen. "
            "Das stört Sortierung und Fristen.", unplausibel, "mittel", [ref(x) for x in unplausibel])
