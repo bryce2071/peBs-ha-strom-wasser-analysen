@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.30.1";
+const VERSION = "1.31.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -3000,7 +3000,7 @@ class PebsStromWasserKarte extends HTMLElement {
       "<b>Nach einem Neustart (neu in 1.21.2):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
       "<b>Verbindung getrennt (neu in 1.28.2):</b> Bricht die Verbindung zur NAS oder zu Paperless ab, wird es gleich noch zweimal versucht. Klappt es auch dann nicht, holt die Integration zehn Minuten später von selbst alles noch einmal, höchstens dreimal.",
       "<b>Gemeinde &amp; Versorger (neu in 1.29):</b> Was nur für den eigenen Ort gilt – Gemeinde, örtlicher Versorger mit seinen Schreibweisen in Rechnungen, Hebesatz der Grundsteuer, Grundversorgung zum Vergleich, die Pauschale für § 14a Modul 1 und die Wassergebühren – steht nicht mehr fest in der Integration, sondern unter Einstellungen › Geräte &amp; Dienste › peBs Strom &amp; Wasser › Konfigurieren › „Gemeinde &amp; Versorger“. Leere Felder: kein Vergleich mit der Grundversorgung, § 14a ohne Betrag, Wassergebühren nur aus der letzten Abrechnung, Hebesatz aus dem Grundsteuerbescheid.",
-      "<b>Tarif-Check (neu in 1.30):</b> Eigener Reiter nach „Strom“. Jede Woche steht dort, ob sich ein anderer Festpreis-Tarif oder ein dynamischer Tarif lohnen würde – mit Grund, Rechenweg und dem Wechselfenster aus deinem Vertrag. Die Angebote recherchiert Claude jeden Sonntagabend (geplante Aufgabe „Stromtarif-Check“) und trägt sie mit dem Dienst tarifcheck_eintragen ein. Eine orange Zahl gibt es nur, wenn ein Wechsel jetzt geht und sich lohnt oder die Kündigungsfrist naht. Der frühere Hinweis „Fester Tarif war günstiger als ein dynamischer“ entfällt dafür; „Fest oder dynamisch?“ im Reiter Strom ist jetzt die Kurzfassung.",
+      "<b>Tarif-Check (neu in 1.30):</b> Eigener Reiter nach „Strom“. Jede Woche steht dort, ob sich ein anderer Festpreis-Tarif oder ein dynamischer Tarif lohnen würde – mit Grund, Rechenweg und dem Wechselfenster aus deinem Vertrag. Die Angebote recherchiert Claude jeden Sonntagabend (geplante Aufgabe „Stromtarif-Check“) und trägt sie mit dem Dienst tarifcheck_eintragen ein. Eine orange Zahl gibt es nur, wenn ein Wechsel jetzt geht und sich lohnt oder die Kündigungsfrist naht. Der frühere Hinweis „Fester Tarif war günstiger als ein dynamischer“ entfällt dafür; „Fest oder dynamisch?“ im Reiter Strom ist jetzt die Kurzfassung. Seit 1.31 steht oben im Reiter groß, ab wann ein Wechsel geht und wann du den neuen Vertrag am besten abschließt; Angebote, deren Preis kaum aufgehen kann, sind als „wirkt zu günstig“ markiert und zählen nicht als bestes Angebot.",
       "<b>Sachliche Übersicht mit Quellen</b> – keine Rechts-, Steuer- oder Energieberatung. Richtwerte, Tarife und Steuersätze stehen mit Stand und Quelle in der Integration.",
       "Die Zahlen kommen von selbst aus Rechnungen, Verträgen und Bescheiden in Paperless-ngx, Synology Drive und dem Mailpostfach, dazu die Zähler aus dem Energie-Dashboard und – falls vorhanden – der neueste Finanzguru-Export („laut Konto“). „Aktualisieren“ holt Dokumente, Mails und Preise sofort.",
       "Zählerstände aus Home Assistant zählen im Bereich Strom nur als Differenz seit der letzten Ablesung – welchen Zähler Home Assistant misst, spielt also keine Rolle. In den Zähler-Bereichen (1.8.0, 2.8.0, Wasserzähler) gilt der Stand des Sensors selbst, wenn er mit deinen Ablesungen übereinstimmt.",
@@ -3045,6 +3045,8 @@ class PebsStromWasserKarte extends HTMLElement {
       ],
       tarif: [
         "<b>Tarif-Check (neu in 1.30):</b> Jede Woche steht hier, ob sich ein anderer Stromtarif lohnen würde – links die Festpreis-Tarife, rechts der dynamische Tarif, jeweils mit Grund. Die Angebote für deine Postleitzahl recherchiert Claude jeden Sonntagabend und trägt sie hier ein; gerechnet wird bei jedem Lauf neu.",
+        "<b>Wann wechseln (neu in 1.31):</b> Ganz oben steht groß und blau, ab wann ein Wechsel geht, darunter, in welchem Zeitraum du den neuen Vertrag am besten abschließt und wie viele Tage es bis dahin noch sind. Im Wechselfenster heißt es „jetzt abschließen“, kurz vor dem letzten Kündigungstag wird der Kasten orange. Ist das Vertragsende nur aus dem Tarifnamen geschätzt, steht das darunter – dann im Vertrag prüfen und im Reiter „Strom“ eintragen.",
+        "<b>Wirkt zu günstig (neu in 1.31):</b> Bei jedem Angebot rechnet der Check aus, was nach Netzentgelt, Konzessionsabgabe, Umlagen, Stromsteuer, Netz-Grundpreis und Messstelle für den Strom selbst übrig bleibt, und vergleicht das mit dem Terminmarktpreis fürs nächste Jahr. Bleiben weniger als zwei Drittel davon, steht „wirkt zu günstig“ daran – meist ist der Preis veraltet oder gilt nicht für deine Postleitzahl. Solche Angebote bleiben sichtbar (hell im Diagramm), zählen aber nicht als bestes Angebot, solange der Preis nicht für deine Postleitzahl geprüft ist. Die Rechnung steht zugeklappt unter „Rechenweg je Angebot“.",
         "<b>Festpreis:</b> Jedes Angebot mit deinem Jahresverbrauch gerechnet – 1. Jahr mit Bonus, danach ohne. „Lohnt sich“ heißt: Ein echter Festpreis (Preisgarantie, keine Vorkasse, kein Höchstverbrauch unter deinem) ist mindestens so viel günstiger, wie unter „Einstellungen“ steht (Standard 50 € im Jahr). Dein Vertrag zählt mit dem Arbeitspreis ab 2027 (Stromsteuer gesenkt) – so wie die neuen Angebote.",
         "<b>Wechselfenster:</b> Aus deinem Vertrag (Beginn, Laufzeit, Kündigungsfrist). Am besten im grünen Bereich der Zeitleiste einen neuen Vertrag abschließen – der neue Anbieter kündigt für dich. Eine orange Zahl gibt es nur, wenn ein Wechsel jetzt geht und sich lohnt, und ab sechs Wochen vor dem letzten Kündigungstag.",
         "<b>Dynamischer Tarif:</b> Dein Netzbezug Stunde für Stunde aus dem Energie-Dashboard mal Börsenpreis, dazu Netzentgelt, Konzessionsabgabe, Umlagen, Stromsteuer, Aufschlag des Anbieters und Grundgebühren – für die letzten 12 Monate, die letzten 4 Wochen und, wenn recherchiert, mit den Terminmarktpreisen fürs nächste Jahr. Misst eine Wallbox, rechnet der Check so, dass das Auto nachts nur in den günstigsten Stunden lädt (evcc kann das), und zeigt daneben den Wert ohne Verschieben. Tage ohne Stundenwerte werden aus dem Jahresverbrauch geschätzt.",
@@ -3938,12 +3940,37 @@ class PebsStromWasserKarte extends HTMLElement {
       keine_daten: ["Noch zu wenig Stundenwerte", "info", "mdi:timer-sand"],
     };
     const urteil = (titel, [text, farbe, icon], inhalt) => `<div class="karte urteil" style="--f:${STATUS_FARBE[farbe]}"><h4>${titel}</h4><div class="u-status"><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></div>${inhalt}</div>`;
-    const name = (a) => (a?.muster ? "Muster (Verivox)" : `${a?.anbieter || ""}${a?.tarif ? ` ${a.tarif}` : ""}`.trim());
+    // ab 1.31.0: Anbieter nicht doppelt, wenn der Tarifname schon mit ihm beginnt
+    const name = (a) => { if (a?.muster) return "Muster (Verivox)"; const an = String(a?.anbieter || "").trim(); const ta = String(a?.tarif || "").trim(); return an && ta.toLowerCase().startsWith(an.toLowerCase()) ? ta : `${an} ${ta}`.trim(); };
     const platz = Math.max(12, Math.floor((Math.min(200, this._w * 0.42) - 12) / 6.4));
     const kurzName = (n) => (n.length > platz ? `${n.slice(0, platz - 1)}…` : n);
     // Hex-Farbe heller (für „nur zum Vergleich“) – SVG-Füllungen verstehen kein color-mix
     const blass = (hex, a = 0.45) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); if (!m) return hex; const z = parseInt(m[1], 16); return `rgba(${z >> 16},${(z >> 8) & 255},${z & 255},${a})`; };
-    let teil = `<div class="klein">Woche ${esc(String(tc.woche || "").replace(/^(\d{4})-W(\d+)$/, "$2/$1"))} · Recherche ${r.stand ? `vom ${datum(r.stand)}` : "fehlt noch"}${r.anzahl ? ` · ${r.anzahl} ${r.anzahl === 1 ? "Angebot" : "Angebote"}${r.plz_geprueft ? `, ${r.plz_geprueft} für deine PLZ geprüft` : ""}` : ""}</div>`;
+    // ab 1.31.0 (Wunsch des Nutzers): wann ein Wechsel geht – groß und blau ganz oben, darunter wann abschließen
+    const wechselOben = () => {
+      const T = (n) => (n === 1 ? "1 Tag" : `${n} Tage`);
+      let farbe = this._f("strom"); let gross = ""; let tipp = "";
+      if (fen.status === "vor_fenster") {
+        gross = `Wechsel erst ab ${datum(fen.wechsel_ab)} möglich`;
+        tipp = `Neuen Vertrag am besten zwischen <b>${datum(fen.fenster_von)}</b> und <b>${datum(fen.fenster_bis)}</b> abschließen – mit Lieferbeginn ${datum(fen.wechsel_ab)}. Der neue Anbieter kündigt dann für dich (letzter Kündigungstag ${datum(fen.kuendigen_bis)}).${fen.tage_bis_fenster ? ` <span class="wo-noch">Noch ${T(fen.tage_bis_fenster)} bis dahin.</span>` : ""}`;
+      } else if (fen.status === "im_fenster") {
+        gross = `Wechsel zum ${datum(fen.wechsel_ab)} – jetzt abschließen`;
+        tipp = `Neuen Vertrag mit Lieferbeginn ${datum(fen.wechsel_ab)} jetzt abschließen, am besten bis <b>${datum(fen.fenster_bis)}</b>. Der neue Anbieter kündigt dann für dich (letzter Kündigungstag ${datum(fen.kuendigen_bis)}).`;
+      } else if (fen.status === "knapp") {
+        farbe = STATUS_FARBE.mittel;
+        gross = `Nur noch bis ${datum(fen.kuendigen_bis)} kündigen`;
+        tipp = `Ein Wechsel zum ${datum(fen.wechsel_ab)} geht nur noch, wenn die Kündigung rechtzeitig ankommt – selbst kündigen (E-Mail reicht) oder sofort neu abschließen.`;
+      } else if (fen.status === "verpasst") {
+        farbe = STATUS_FARBE.hoch; gross = "Kündigungsfrist verpasst"; tipp = esc(fen.text || "");
+      } else if (fen.status === "monatlich") {
+        gross = `Wechsel jederzeit möglich – frühestens zum ${datum(fen.wechsel_ab)}`; tipp = esc(fen.text || "");
+      } else {
+        farbe = STATUS_FARBE.info; gross = "Vertragsende unbekannt"; tipp = esc(fen.text || "");
+      }
+      const geschaetzt = fen.geschaetzt ? `<div class="wo-noch">Das Vertragsende ist aus dem Tarifnamen geschätzt – im Vertrag oder Kundenportal prüfen und im Reiter „Strom“ eintragen.</div>` : "";
+      return `<div class="wechsel-oben" style="--wf:${farbe}"><div class="wo-gross"><ha-icon icon="mdi:calendar-clock"></ha-icon><span>${gross}</span></div>${tipp ? `<div class="wo-tipp">${tipp}</div>` : ""}${geschaetzt}</div>`;
+    };
+    let teil = wechselOben() + `<div class="klein">Woche ${esc(String(tc.woche || "").replace(/^(\d{4})-W(\d+)$/, "$2/$1"))} · Recherche ${r.stand ? `vom ${datum(r.stand)}` : "fehlt noch"}${r.anzahl ? ` · ${r.anzahl} ${r.anzahl === 1 ? "Angebot" : "Angebote"}${r.plz_geprueft ? `, ${r.plz_geprueft} für deine PLZ geprüft` : ""}` : ""}</div>`;
     if (r.veraltet) teil += `<div class="hinweis">${r.stand ? `Die Recherche ist ${r.alter_tage} Tage alt.` : "Noch keine Recherche eingetragen."} Claude recherchiert jeden Sonntagabend und trägt die Angebote hier ein – bis dahin rechnet der dynamische Tarif mit einem Muster und den Pauschalen aus den Einstellungen.</div>`;
     const festZeilen = [
       ["Dein Vertrag", `${eur0(v.kosten_jahr)}/Jahr${v.steuer2027 ? " <small>(ab 2027)</small>" : ""}`],
@@ -3986,13 +4013,13 @@ class PebsStromWasserKarte extends HTMLElement {
     if (ang.length) {
       const gv = f.grundversorgung;
       const zeilen = [{ name: "Dein Vertrag", wert: v.kosten_jahr, farbe: this._f("strom"), tip: `<b>Dein Vertrag</b><br>${esc(v.lieferant || "")}${v.tarif ? ` – ${esc(v.tarif)}` : ""}<br>${eur0(v.kosten_jahr)} im Jahr` }]
-        .concat(ang.map((a) => ({ name: kurzName(name(a)), wert: a.jahr1, farbe: a.geeignet ? this._f("wasser") : blass(this._f("wasser")), tip: `<b>${esc(name(a))}</b><br>1. Jahr ${eur0(a.jahr1)}${a.bonus_eur ? ` (mit ${eur0(a.bonus_eur)} Bonus)` : ""}<br>ab 2. Jahr ${eur0(a.jahr2)}<br>${a.ersparnis1 >= 0 ? `${eur0(a.ersparnis1)} günstiger` : `${eur0(-a.ersparnis1)} teurer`}${a.geeignet ? "" : "<br>nur zum Vergleich"}` })))
+        .concat(ang.map((a) => ({ name: kurzName(name(a)), wert: a.jahr1, farbe: a.geeignet ? this._f("wasser") : blass(this._f("wasser")), tip: `<b>${esc(name(a))}</b><br>1. Jahr ${eur0(a.jahr1)}${a.bonus_eur ? ` (mit ${eur0(a.bonus_eur)} Bonus)` : ""}<br>ab 2. Jahr ${eur0(a.jahr2)}<br>${a.ersparnis1 >= 0 ? `${eur0(a.ersparnis1)} günstiger` : `${eur0(-a.ersparnis1)} teurer`}${a.zu_guenstig ? "<br>wirkt zu günstig" : ""}${a.geeignet ? "" : "<br>nur zum Vergleich"}` })))
         .concat(gv ? [{ name: kurzName(gv.name || "Grundversorgung"), wert: gv.kosten_jahr, farbe: "var(--ink2)", tip: `<b>${esc(gv.name || "Grundversorgung")}</b><br>${eur0(gv.kosten_jahr)} im Jahr${gv.stand ? `<br>Stand ${esc(gv.stand)}` : ""}` }] : []);
       teil += this._balkenH(zeilen, { breiteName: 200 });
-      teil += this._legende([["dein Vertrag", this._f("strom")], ["echter Festpreis", this._f("wasser")], ["nur zum Vergleich (variabel, Vorkasse, Höchstverbrauch)", this._f("wasser"), true]].concat(gv ? [["Grundversorgung", "var(--ink2)"]] : []));
+      teil += this._legende([["dein Vertrag", this._f("strom")], ["echter Festpreis", this._f("wasser")], ["nur zum Vergleich (variabel, Vorkasse, Höchstverbrauch, wirkt zu günstig)", this._f("wasser"), true]].concat(gv ? [["Grundversorgung", "var(--ink2)"]] : []));
       teil += `<div class="klein">Kosten im 1. Jahr mit Bonus, bei ${kwh(v.kwh_jahr)} im Jahr. Dein Vertrag mit dem Arbeitspreis ab 2027 – so wie die neuen Angebote.</div>`;
       teil += this._tabelle(["Anbieter / Tarif", "ct/kWh", "€/Monat", "Bonus", "1. Jahr", "ab 2. Jahr", "Ersparnis 1. Jahr", "Preisgarantie", "Quelle"], ang.map((a) => [
-        `${esc(name(a))}${a.art !== "fest" ? ' <span class="chip">variabel</span>' : ""}${a.oeko ? ' <span class="chip">Öko</span>' : ""}${a.plz_geprueft ? ' <span class="chip gut">PLZ geprüft</span>' : ""}`,
+        `${esc(name(a))}${a.art !== "fest" ? ' <span class="chip">variabel</span>' : ""}${a.oeko ? ' <span class="chip">Öko</span>' : ""}${a.plz_geprueft ? ' <span class="chip gut">PLZ geprüft</span>' : ""}${a.zu_guenstig ? ' <span class="chip warn">wirkt zu günstig</span>' : ""}`,
         fmtZahl(a.ap_ct, 2), fmtZahl(a.gp_monat, 2), a.bonus_eur ? eur0(a.bonus_eur) : "–", eur0(a.jahr1), eur0(a.jahr2),
         a.ersparnis1 >= 0 ? `<span class="runter">${eur0(a.ersparnis1)}</span>` : `<span class="rauf">−${eur0(-a.ersparnis1)}</span>`,
         a.preisgarantie_monate ? `${fmtZahl(a.preisgarantie_monate, 0)} Monate${a.preisgarantie_art ? ` <small>(${esc(a.preisgarantie_art)})</small>` : ""}` : "–",
@@ -4000,10 +4027,10 @@ class PebsStromWasserKarte extends HTMLElement {
       ]), true);
       const warn = ang.filter((a) => (a.warnungen || []).length);
       if (warn.length) teil += `<h4>Achtung</h4><ul class="warnliste">${warn.map((a) => `<li><b>${esc(name(a))}:</b> ${a.warnungen.map(esc).join(" ")}</li>`).join("")}</ul>`;
-      teil += this._hilfe("tarif-rw-fest", "Rechenweg je Angebot", ang.map((a) => `<b>${esc(name(a))}:</b> ${esc(a.rechenweg)}`).concat(gv ? [`<b>${esc(gv.name || "Grundversorgung")}:</b> ${kwh(v.kwh_jahr)} × ${ct(gv.ap_ct)} + 12 × ${eur(gv.gp_monat)} = ${eur(gv.kosten_jahr)}`] : []));
+      teil += this._hilfe("tarif-rw-fest", "Rechenweg je Angebot", ang.map((a) => `<b>${esc(name(a))}:</b> ${esc(a.rechenweg)}${a.anteil_weg ? `<br><small>${esc(a.anteil_weg)}</small>` : ""}`).concat(gv ? [`<b>${esc(gv.name || "Grundversorgung")}:</b> ${kwh(v.kwh_jahr)} × ${ct(gv.ap_ct)} + 12 × ${eur(gv.gp_monat)} = ${eur(gv.kosten_jahr)}`] : []));
       teil += PebsWeitergeben.knoepfe(this, { id: "tarif:fest", titel: "Tarif-Check: Festpreis-Angebote", quelle: HERKUNFT, tags: ["Haus"], text: PebsWeitergeben.text(
         f.text, `Mein Vertrag: ${eur0(v.kosten_jahr)} im Jahr bei ${kwh(v.kwh_jahr)}.`,
-        ang.map((a) => `• ${name(a)}: ${fmtZahl(a.ap_ct, 2)} ct/kWh, ${eur(a.gp_monat)}/Monat${a.bonus_eur ? `, Bonus ${eur0(a.bonus_eur)}` : ""} → 1. Jahr ${eur0(a.jahr1)}, danach ${eur0(a.jahr2)}${a.geeignet ? "" : " (nur zum Vergleich)"}`)) });
+        ang.map((a) => `• ${name(a)}: ${fmtZahl(a.ap_ct, 2)} ct/kWh, ${eur(a.gp_monat)}/Monat${a.bonus_eur ? `, Bonus ${eur0(a.bonus_eur)}` : ""} → 1. Jahr ${eur0(a.jahr1)}, danach ${eur0(a.jahr2)}${a.zu_guenstig ? " (wirkt zu günstig)" : ""}${a.geeignet ? "" : " (nur zum Vergleich)"}`)) });
     } else teil += `<div class="leer klein">${esc(f.text || "Noch keine Angebote recherchiert.")}</div>`;
 
     // Dynamischer Tarif
@@ -5454,6 +5481,13 @@ class PebsStromWasserKarte extends HTMLElement {
       .formular .knoepfe, .formular .ergebnis { grid-column: 1 / -1; } .formular.reihe { align-items: end; }
       .ergebnis table { max-width: 520px; }
       .hinweis { font-size: 12px; color: var(--ink); background: color-mix(in srgb, var(--akzent) 8%, transparent); border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
+      .wechsel-oben { border: 2px solid var(--wf); border-radius: 12px; padding: 12px 14px; margin: 6px 0 12px; background: color-mix(in srgb, var(--wf) 9%, transparent); }
+      .wechsel-oben .wo-gross { display: flex; align-items: center; gap: 8px; color: var(--wf); font-size: 22px; font-weight: 700; line-height: 1.25; }
+      .wechsel-oben .wo-gross ha-icon { --mdc-icon-size: 26px; flex: none; }
+      .wechsel-oben .wo-tipp { margin-top: 6px; font-size: 15px; line-height: 1.45; }
+      .wechsel-oben .wo-noch { color: var(--ink2); font-size: 13px; }
+      .wechsel-oben div.wo-noch { margin-top: 6px; }
+      .chip.warn { color: ${STATUS_FARBE.mittel}; border-color: color-mix(in srgb, ${STATUS_FARBE.mittel} 50%, transparent); }
       .urteil { border-left: 4px solid var(--f); } .urteil p { margin: 4px 0 8px; font-size: 13px; line-height: 1.45; }
       .u-status { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 15px; margin: 2px 0 4px; } .u-status ha-icon { --mdc-icon-size: 22px; color: var(--f); flex: none; }
       ul.gruende { list-style: none; padding: 0; margin: 4px 0 8px; display: grid; gap: 6px; } ul.gruende li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.4; } ul.gruende ha-icon { --mdc-icon-size: 18px; color: var(--ink2); flex: none; margin-top: 1px; }

@@ -36,7 +36,10 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
   Smart-Meter-Kosten – für die letzten 12 Monate, die letzten 4 Wochen und mit Terminmarktpreisen; misst eine Wallbox,
   auch mit Laden in den günstigsten Nachtstunden. Jeder Schritt mit Rechenweg, ein Wochenbericht je Kalenderwoche,
   Hinweise nur, wenn ein Wechsel jetzt geht und sich lohnt. Die Angebote trägt eine wöchentliche Recherche mit dem
-  Dienst `tarifcheck_eintragen` ein (örtliche Werte nur dort, nie im Code).
+  Dienst `tarifcheck_eintragen` ein (örtliche Werte nur dort, nie im Code). Ab 1.31.0 steht oben im Tab groß, ab
+  wann ein Wechsel geht und wann man den neuen Vertrag am besten abschließt; Angebote, bei denen für den Strom selbst
+  weniger als zwei Drittel des Terminmarktpreises übrig bliebe, sind als „wirkt zu günstig“ markiert und zählen nicht
+  als bestes Angebot, solange ihr Preis nicht für die Postleitzahl geprüft ist.
 - **Zählerstände:** aus Rechnungen, Ablesebelegen und Portalansichten; der heutige Stand wird mit der
   Home-Assistant-Statistik fortgeschrieben (nur Differenzen – es spielt keine Rolle, welchen Zähler HA misst).
 - **Zähler 1.8.0, 2.8.0 und Wasser** (ab 1.21.0, je ein eigener Tab): alle Ablesungen aus Rechnungen,

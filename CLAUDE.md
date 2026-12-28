@@ -515,6 +515,21 @@ nach „Strom“) dieser Integration, keine neue Integration (so gewählt vom Nu
   ruft `tarifcheck_eintragen` auf. Preise nur als `plz_geprueft`, wenn sie für die Postleitzahl angezeigt wurden.
   Erste Recherche am 28.12.2026 eingetragen (Vergleichsportal für die Postleitzahl, 2.500 kWh, nichts für den eigenen
   Verbrauch geprüft).
+- Ab 1.31.0 (Wunsch des Nutzers vom 28.12.2026): Ganz oben im Reiter `wechselOben` in `_tab_tarif` – groß in Blau
+  (Farbe „strom“) „Wechsel erst ab TT.MM.JJJJ möglich“, darunter „Neuen Vertrag am besten zwischen … und …
+  abschließen“ mit Tagen bis dahin; im Fenster „jetzt abschließen“, `knapp` orange, `verpasst` rot, `monatlich` und
+  `unbekannt` mit dem Text aus `wechselfenster`; ist die Laufzeit geschätzt (`fenster.geschaetzt`), steht das darunter.
+  CSS `.wechsel-oben`. Ändern sich die Zustände in `wechselfenster`, dort mitziehen.
+- „Wirkt zu günstig“ (ab 1.31.0, Ja des Nutzers am 28.12.2026): `strom_anteil` = Jahreskosten ohne Bonus ÷ 1,19 −
+  kWh × feste Bestandteile netto − Netz-Grundpreis − Messstelle, je kWh (über die Jahreskosten, damit kleine
+  Grundpreise fair zählen), verglichen mit `rahmen.terminmarkt` (Grundlast) desselben Jahres (`_pruefung`, ohne
+  Terminmarkt keine Prüfung). Unter `ZU_GUENSTIG_ANTEIL` (zwei Drittel; die günstigsten Neukundentarife lagen Ende 2026
+  bei 65–80 %) → `zu_guenstig`, Warnung, und ohne `plz_geprueft` nicht `geeignet` (zählt nicht als bestes Angebot);
+  mit `plz_geprueft` bleibt es geeignet, Warnung „Auffällig günstig“. Felder je Angebot `strom_anteil_ct`,
+  `strom_anteil_quote`, `zu_guenstig`, `anteil_weg` (Rechenweg je Angebot); `fest.zu_guenstig` zählt nur Angebote, die
+  allein deshalb nicht mitzählen; `fest.pruefung`. Karte: Chip `.chip.warn`, hell im Balkendiagramm, Punkt in „Was ich
+  alles berücksichtige“. `angebot_name` (Python) bzw. `name` (Karte): Anbieter nicht doppelt, wenn der Tarifname mit ihm
+  beginnt. Test: `test_festpreis_wirkt_zu_guenstig`.
 - Rechenweg (ab 1.30.1): Der mittlere Börsenpreis „für deinen Verbrauch“ gilt nur für die gemessenen Stunden – mit den
   geschätzten Tagen steht der Jahresmittelwert daneben. Der Profilfaktor (gewichteter ÷ einfacher Börsenpreis der
   gemessenen Stunden) nennt seinen Zeitraum; im Winter 2026 waren die Börsenpreise sehr hoch, der Faktor kann in

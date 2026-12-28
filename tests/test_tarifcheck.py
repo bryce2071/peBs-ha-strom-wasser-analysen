@@ -127,6 +127,42 @@ def test_festpreis_jetzt_nicht_und_ohne_angebote():
     assert tc.festpreis([], v, None, 50.0)["status"] == "keine_angebote"
 
 
+def test_festpreis_wirkt_zu_guenstig():
+    """Ab 1.31.0: Was für den Strom selbst bleibt, gegen den Terminmarkt – unter zwei Dritteln wirkt ein Angebot zu
+    günstig und zählt nicht als bestes, solange der Preis nicht für die Postleitzahl geprüft ist."""
+    v = tc.vertrag(strom(), dt.date(2026, 12, 28))  # 8.760 kWh
+    rahmen = {**RAHMEN, "terminmarkt": {"base_eur_mwh": 120.0, "jahr": 2027, "stand": "2026-12-18"}}
+    b = tc.bestandteile(rahmen, 2027)
+    assert b["summe_netto_ct"] == pytest.approx(
+        10 + 1.32 + wissen.TARIF["umlagen_ct"][2027] + wissen.TARIF["stromsteuer_ct"][2027])
+    billig = {"id": "billig", "art": "fest", "anbieter": "Billig AG", "ap_ct": 24.0, "gp_monat": 10.0}
+    normal = {"id": "normal", "art": "fest", "anbieter": "Normal AG", "ap_ct": 30.0, "gp_monat": 10.0}
+    f = tc.festpreis([billig, normal], v, None, 50.0, rahmen)
+    z = {x["id"]: x for x in f["angebote"]}
+    # von Hand: Jahreskosten ohne MwSt − feste Bestandteile je kWh − Netz-Grundpreis − Messstelle, je kWh
+    jahr = 8760 * 0.24 + 120
+    erwartet = (jahr / 1.19 - 8760 * b["summe_netto_ct"] / 100 - 60 - 8) / 8760 * 100
+    assert z["billig"]["strom_anteil_ct"] == pytest.approx(erwartet, abs=0.001)
+    assert z["billig"]["strom_anteil_quote"] == pytest.approx(erwartet / 12.0, abs=0.001)
+    assert z["billig"]["zu_guenstig"] and not z["billig"]["geeignet"]
+    assert any("Wirkt zu günstig" in w for w in z["billig"]["warnungen"])
+    assert "Für den Strom selbst" in z["billig"]["anteil_weg"] and "wirkt zu günstig" in z["billig"]["anteil_weg"]
+    assert not z["normal"]["zu_guenstig"] and z["normal"]["geeignet"]
+    assert f["bestes"]["id"] == "normal" and f["zu_guenstig"] == 1 and "zu günstig" in f["text"]
+    assert f["pruefung"]["jahr"] == 2027 and f["pruefung"]["terminmarkt_ct"] == 12.0
+    # Für die Postleitzahl geprüft: zählt mit, aber mit Hinweis
+    f2 = tc.festpreis([{**billig, "plz_geprueft": True}, normal], v, None, 50.0, rahmen)
+    z2 = {x["id"]: x for x in f2["angebote"]}
+    assert z2["billig"]["geeignet"] and f2["bestes"]["id"] == "billig" and f2["zu_guenstig"] == 0
+    assert any("Auffällig günstig" in w for w in z2["billig"]["warnungen"])
+    # Ohne Terminmarkt keine Prüfung
+    f3 = tc.festpreis([billig, normal], v, None, 50.0, RAHMEN)
+    assert f3["pruefung"] is None and not any(x["zu_guenstig"] for x in f3["angebote"])
+    # Anbieter nicht doppelt im Namen
+    assert tc.angebot_name({"anbieter": "Musterstrom", "tarif": "Musterstrom Start"}) == "Musterstrom Start"
+    assert tc.angebot_name({"anbieter": "Muster AG", "tarif": "Klassik"}) == "Muster AG Klassik"
+
+
 # ---------------------------------------------------------------- Dynamischer Tarif
 
 def dyn_angebot(**x):

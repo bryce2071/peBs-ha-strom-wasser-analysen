@@ -41,7 +41,11 @@ HEIZMONATE = (10, 11, 12, 1, 2, 3)  # ganze Tage mit 0 kWh sind dann ein Ausfall
 MITTAG = range(10, 16)
 ABEND = range(17, 21)
 BERICHTE_MAX = 60
-MONATE_KURZ = ("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")
+# ab 1.31.0: Bleiben für den Strom selbst weniger als zwei Drittel des Terminmarktpreises (Grundlast), wirkt ein
+# Angebot zu günstig – vermutlich veraltet oder nicht für die eigene Postleitzahl. Die günstigsten Neukundentarife
+# lagen Ende 2026 bei etwa 65–80 %, darunter geht es auch mit frühem Einkauf kaum auf.
+ZU_GUENSTIG_ANTEIL = 2 / 3
+MONATE_KURZ =("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")
 
 
 # ---------------------------------------------------------------- kleine Helfer
@@ -257,11 +261,44 @@ def _grundversorgung(rahmen: dict[str, Any] | None, strom: dict[str, Any], kwh: 
     return None
 
 
-def festpreis(angebote: list[dict[str, Any]], v: dict[str, Any], gv: dict[str, Any] | None, schwelle: float
-              ) -> dict[str, Any]:
+def angebot_name(a: dict[str, Any] | None) -> str:
+    """„Anbieter Tarif“ – ohne den Anbieter doppelt, wenn der Tarifname schon mit ihm beginnt (ab 1.31.0)."""
+    anb = str((a or {}).get("anbieter") or "").strip()
+    tarif = str((a or {}).get("tarif") or "").strip()
+    if anb and tarif.lower().startswith(anb.lower()):
+        return tarif
+    return f"{anb} {tarif}".strip()
+
+
+def strom_anteil(jahr_brutto: float, kwh: float, b: dict[str, Any] | None) -> float | None:
+    """Was von einem Angebot (Jahreskosten ohne Bonus) für den Strom selbst bleibt, netto in ct je kWh: Kosten ohne
+    Mehrwertsteuer minus Netzentgelt, Konzessionsabgabe, Umlagen, Stromsteuer, Netz-Grundpreis und Messstelle, geteilt
+    durch die Menge. Über die Jahreskosten, damit Tarife mit kleinem Grundpreis und höherem Arbeitspreis fair zählen."""
+    if not b or not kwh:
+        return None
+    rest = jahr_brutto / (1 + MWST) - kwh * b["summe_netto_ct"] / 100 - b["netz_gp_jahr"] - b["messstelle_jahr"]
+    return rest / kwh * 100
+
+
+def _pruefung(rahmen: dict[str, Any] | None, v: dict[str, Any]) -> dict[str, Any] | None:
+    """Vergleichsgrößen für „wirkt zu günstig“: Terminmarktpreis (Grundlast) und feste Bestandteile desselben Jahres."""
+    tm = (rahmen or {}).get("terminmarkt") or {}
+    base = _z(tm.get("base_eur_mwh"))
+    wechsel = d((v.get("fenster") or {}).get("wechsel_ab"))
+    jahr = int(_z(tm.get("jahr")) or 0) or (wechsel.year if wechsel else 0)
+    b = bestandteile(rahmen, jahr) if base and jahr else None
+    if not b:
+        return None
+    return {"jahr": jahr, "tm_ct": base / 10, "b": b, "stand": tm.get("stand")}
+
+
+def festpreis(angebote: list[dict[str, Any]], v: dict[str, Any], gv: dict[str, Any] | None, schwelle: float,
+              rahmen: dict[str, Any] | None = None) -> dict[str, Any]:
     kwh = v["kwh_jahr"]
     basis = v["kosten_jahr"]
+    pruef = _pruefung(rahmen, v)
     zeilen = []
+    nur_zu_guenstig = 0  # Angebote, die nur wegen „wirkt zu günstig“ nicht als bestes zählen
     for a in angebote:
         if a.get("art") not in ("fest", "variabel"):
             continue
@@ -284,7 +321,33 @@ def festpreis(angebote: list[dict[str, Any]], v: dict[str, Any], gv: dict[str, A
             warn.append(f"Preisgarantie nur {pg:.0f} Monate.")
         if not a.get("plz_geprueft"):
             warn.append("Preis nicht für deine Postleitzahl und deinen Verbrauch geprüft – beim Anbieter nachrechnen.")
-        geeignet = a.get("art") == "fest" and not a.get("vorkasse") and not (mx and mx < kwh)
+        # ab 1.31.0: Kann der Preis aufgehen? Was bleibt für den Strom selbst, verglichen mit dem Terminmarkt
+        anteil = strom_anteil(jahr2, kwh, pruef["b"]) if pruef else None
+        quote = anteil / pruef["tm_ct"] if anteil is not None and pruef["tm_ct"] > 0 else None
+        zu_guenstig = quote is not None and quote < ZU_GUENSTIG_ANTEIL
+        anteil_weg = None
+        if anteil is not None:
+            b = pruef["b"]
+            anteil_weg = (f"Für den Strom selbst: {_eur(jahr2, 2)} ÷ 1,19 = {_eur(jahr2 / (1 + MWST), 2)} − "
+                          f"{_kwh(kwh)} × {_ct3(b['summe_netto_ct'])} (Netz, Konzession, Umlagen, Stromsteuer "
+                          f"{pruef['jahr']}) − {_eur(b['netz_gp_jahr'], 2)} Netz-Grundpreis − "
+                          f"{_eur(b['messstelle_jahr'], 2)} Messstelle = {_ct(anteil)} netto je kWh; Terminmarkt "
+                          f"{pruef['jahr']} (Grundlast): {_ct(pruef['tm_ct'])} → {quote * 100:.0f} %")
+            if zu_guenstig:
+                anteil_weg += " – weniger als zwei Drittel, wirkt zu günstig"
+        if zu_guenstig and a.get("plz_geprueft"):
+            warn.append(f"Auffällig günstig: Für den Strom selbst bleiben nur {_ct(anteil)} netto je kWh, am "
+                        f"Terminmarkt kostet Grundlast-Strom für {pruef['jahr']} {_ct(pruef['tm_ct'])} – Preisgarantie "
+                        "und Bedingungen genau lesen.")
+        elif zu_guenstig:
+            warn.append(f"Wirkt zu günstig: Für den Strom selbst blieben nur {_ct(anteil)} netto je kWh, am "
+                        f"Terminmarkt kostet Grundlast-Strom für {pruef['jahr']} {_ct(pruef['tm_ct'])} "
+                        f"({quote * 100:.0f} %). Vermutlich veraltet oder nicht für deine Postleitzahl – zählt "
+                        "deshalb nicht als bestes Angebot.")
+        sonst_geeignet = a.get("art") == "fest" and not a.get("vorkasse") and not (mx and mx < kwh)
+        geeignet = sonst_geeignet and not (zu_guenstig and not a.get("plz_geprueft"))
+        if sonst_geeignet and not geeignet:
+            nur_zu_guenstig += 1
         weg = (f"{_kwh(kwh)} × {_ct(ap)} = {_eur(arbeit, 2)} + 12 × {_eur(gp, 2)} = {_eur(grund, 2)} → "
                f"{_eur(jahr2, 2)} im Jahr")
         if bonus:
@@ -298,11 +361,14 @@ def festpreis(angebote: list[dict[str, Any]], v: dict[str, Any], gv: dict[str, A
             "quelle_name": a.get("quelle_name"), "geprueft": a.get("geprueft"), "plz_geprueft": bool(a.get("plz_geprueft")),
             "jahr1": round(jahr1, 2), "jahr2": round(jahr2, 2), "ersparnis1": round(basis - jahr1, 2),
             "ersparnis2": round(basis - jahr2, 2), "ct_effektiv1": round(jahr1 / kwh * 100, 2),
-            "warnungen": warn, "geeignet": geeignet, "rechenweg": weg})
+            "warnungen": warn, "geeignet": geeignet, "rechenweg": weg,
+            "strom_anteil_ct": _r(anteil, 3), "strom_anteil_quote": _r(quote, 3), "zu_guenstig": zu_guenstig,
+            "anteil_weg": anteil_weg})
     zeilen.sort(key=lambda z: (not z["geeignet"], z["jahr1"]))
     geeignete = [z for z in zeilen if z["geeignet"]]
     bestes = geeignete[0] if geeignete else None
     guenstiger = [z for z in geeignete if z["ersparnis1"] >= schwelle]
+
     fenster = v["fenster"]
     if not zeilen:
         status = "keine_angebote"
@@ -312,7 +378,7 @@ def festpreis(angebote: list[dict[str, Any]], v: dict[str, Any], gv: dict[str, A
         status = "lohnt_jetzt"
     else:
         status = "lohnt_spaeter"
-    name = f"{bestes['anbieter']} {bestes.get('tarif') or ''}".strip() if bestes else ""
+    name = angebot_name(bestes) if bestes else ""
     if status == "lohnt_jetzt":
         text = (f"Würde sich jetzt rentieren: {name} – ≈ {_eur(bestes['ersparnis1'])} weniger im 1. Jahr als dein "
                 f"Vertrag (ab dem 2. Jahr ≈ {_eur(bestes['ersparnis2'])}). {fenster.get('text', '')}")
@@ -330,10 +396,17 @@ def festpreis(angebote: list[dict[str, Any]], v: dict[str, Any], gv: dict[str, A
                      f"({'+' if bestes['ersparnis1'] < 0 else '−'}{_eur(abs(bestes['ersparnis1']))} gegenüber deinem).")
     else:
         text = "Noch keine Angebote recherchiert – die wöchentliche Recherche trägt sie ein."
+    if nur_zu_guenstig:
+        n = nur_zu_guenstig
+        text += (f" {'Ein Angebot wirkt' if n == 1 else f'{n} Angebote wirken'} zu günstig (weniger als zwei Drittel "
+                 f"des Terminmarktpreises für den Strom selbst) und {'zählt' if n == 1 else 'zählen'} deshalb nicht "
+                 "als bestes Angebot.")
     if gv:
         gv = {**gv, "differenz": round(gv["kosten_jahr"] - basis, 2)}
     return {"status": status, "text": text, "angebote": zeilen, "bestes": bestes, "guenstiger": len(guenstiger),
-            "basis": basis, "grundversorgung": gv, "schwelle": schwelle}
+            "basis": basis, "grundversorgung": gv, "schwelle": schwelle, "zu_guenstig": nur_zu_guenstig,
+            "pruefung": ({"jahr": pruef["jahr"], "terminmarkt_ct": round(pruef["tm_ct"], 3), "stand": pruef["stand"],
+                          "grenze": round(ZU_GUENSTIG_ANTEIL, 3)} if pruef else None)}
 
 
 # ---------------------------------------------------------------- Dynamischer Tarif
@@ -664,7 +737,7 @@ def dynamisch(stunden: dict[int, float], wallbox: dict[Any, float] | None, spot:
     else:
         status = "lohnt_nicht"
     wer = ("dem günstigsten dynamischen Tarif laut Verivox (Muster, bis echte Angebote recherchiert sind)"
-           if best["muster"] else f"{best['anbieter']} {best.get('tarif') or ''}".strip())
+           if best["muster"] else angebot_name(best))
 
     def mehr_weniger(x: float) -> str:
         return f"≈ {_eur(abs(x))} {'mehr' if x > 0 else 'weniger'}"
@@ -909,7 +982,7 @@ def bewerten(strom: dict[str, Any], stunden: dict[int, float], wallbox: dict[Any
         aus["beruecksichtigt"] = beruecksichtigt(aus)
         return aus
     gv = _grundversorgung(rahmen, strom, v["kwh_jahr"])
-    aus["fest"] = festpreis(angebote, v, gv, schwelle)
+    aus["fest"] = festpreis(angebote, v, gv, schwelle, rahmen)
     pauschale = {"aufschlag": float(opt.get("dyn_aufschlag") or 19.0),
                  "grundpreis": float(opt.get("dyn_grundpreis") or 12.0)}
     aus["dynamisch"] = dynamisch(stunden, wallbox, spot, v, angebote, rahmen, ein, pauschale, heute, tz,
@@ -956,6 +1029,15 @@ def beruecksichtigt(tc: dict[str, Any]) -> list[dict[str, str]]:
          "Neukundenboni zählen nur fürs erste Jahr. Darum stehen bei jedem Angebot das 1. Jahr (mit Bonus) und die Jahre "
          "danach (ohne). Ein Angebot, das nur mit Bonus günstiger ist, lohnt sich nur, wenn du nach einem Jahr wieder "
          "wechselst."},
+        {"titel": "Kann der Preis aufgehen?", "text":
+         "Bei jedem Angebot rechne ich aus, was nach Netzentgelt, Konzessionsabgabe, Umlagen, Stromsteuer, "
+         "Netz-Grundpreis und Messstelle für den Strom selbst übrig bleibt, und vergleiche das mit dem Terminmarktpreis. "
+         "Bleiben weniger als zwei Drittel davon, wirkt das Angebot zu günstig – meist ist der Preis veraltet oder gilt "
+         "nicht für deine Postleitzahl. Es bleibt sichtbar, zählt aber nicht als bestes Angebot, solange der Preis nicht "
+         "für deine Postleitzahl geprüft ist."
+         + (f" Diese Woche: {(tc.get('fest') or {}).get('zu_guenstig')} "
+            f"{'Angebot' if (tc.get('fest') or {}).get('zu_guenstig') == 1 else 'Angebote'}."
+            if (tc.get("fest") or {}).get("zu_guenstig") else "")},
         {"titel": "Stromsteuer 2027", "text":
          f"Sinkt vom {_de(st['ab'])} bis {_de(st['befristet_bis'])} auf {_zahl(st['ab_2027_ct'], 2)} ct je kWh netto "
          f"(vorher {_zahl(st['bis_2026_ct'], 2)} ct). Neue Angebote rechnen schon damit; damit der Vergleich fair ist, "
@@ -1015,7 +1097,7 @@ def kurzbericht(tc: dict[str, Any]) -> dict[str, Any]:
         "woche": tc.get("woche"), "datum": tc.get("heute"), "recherche": (tc.get("recherche") or {}).get("stand"),
         "angebote": (tc.get("recherche") or {}).get("anzahl"),
         "fest_status": f.get("status"), "fest_text": f.get("text"),
-        "bestes": f"{b.get('anbieter') or ''} {b.get('tarif') or ''}".strip() or None,
+        "bestes": angebot_name(b) or None,
         "bestes_jahr1": b.get("jahr1"), "ersparnis1": b.get("ersparnis1"), "ersparnis2": b.get("ersparnis2"),
         "guenstiger": f.get("guenstiger"),
         "dyn_status": dy.get("status"), "dyn_text": dy.get("text"), "dyn_differenz": db.get("differenz"),
