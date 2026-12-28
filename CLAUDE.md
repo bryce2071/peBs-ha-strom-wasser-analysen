@@ -448,7 +448,9 @@ Einrichtung nach „Haushalt“). Alle Felder sind freiwillig, leer = nicht beka
   `modul1_netto_jahr`, `preisstand`, `wasser_tarif` nur mit mindestens einem Betrag) und ruft beim Start
   `auslesen.ortsversorger(name, schreibweisen)` auf.
 - `auslesen.ORTSVERSORGER`: geht den allgemeinen Lieferanten-Mustern vor; Leerzeichen und Bindestriche gelten gleich;
-  ohne Schreibweisen zählt der Name selbst. Allgemein erkannt werden „Stadtwerke …“ und „Gemeindewerke …“.
+  ohne Schreibweisen zählt der Name selbst – sind welche eingetragen, zählt nur, was dort steht (beim Nutzer wurden
+  die bisherigen Muster aus dem Code 1:1 als Schreibweisen eingetragen). Allgemein erkannt werden „Stadtwerke …“ und
+  „Gemeindewerke …“.
   `quellen.paperless_liste` nimmt Paperless-Dokumente des örtlichen Versorgers über dieselben Muster mit.
   Das Belegdatum liest „Ort, den TT.MM.JJJJ“ für jeden Ort.
 - Leer: kein Vergleich mit der Grundversorgung (`strom.vergleich.grundversorgung` = None), Hinweis zu § 14a ohne
@@ -459,6 +461,12 @@ Einrichtung nach „Haushalt“). Alle Felder sind freiwillig, leer = nicht beka
 - Texte: `wissen.grundsteuer_schritte(gemeinde, hebesatz)` und `wissen.tabellen_fuer_karte(hebesatz)`.
 - Der Nutzer hat seine Werte am 28.12.2026 in Home Assistant eingetragen (nicht im Repo). Tests nutzen erfundene
   Werte (GWM Musterdorf, Hebesatz 380 %, Wassergebühren 2,62/3,80/2,15/0,27).
+- Geprüft am 28.12.2026 mit 1.29.1 gegen die Antwort des Dienstes `daten` von 1.28.3: alle Beträge, Kennzahlen,
+  Lieferanten, 102 Dokumente und 18 Hinweise gleich; anders nur der Preisstand in der eingetragenen Schreibweise,
+  der Grundsteuertext ohne Jahreszahl, `wasser.tarif.quelle` = „einstellungen“ statt „satzung“ und die Quelle
+  „hebesaetze“, die es nicht mehr gibt. Ohne Einstellungen nahm die Wasserprognose die Gebühren der letzten
+  Abrechnung (2023, ältere Preise) – Rechnungen gehen den Einstellungen nur vor, wenn ihr Zeitraum bis zum oder nach
+  dem Datum „gelten ab“ reicht.
 
 ## Veröffentlichung: Lizenz, Haftungsausschluss, keine echten Daten
 
