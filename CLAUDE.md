@@ -232,8 +232,8 @@ Entschieden beim ersten Lauf mit echten Daten – nicht zurückdrehen, ohne den 
     nicht (sonst hängt Paperless an Importe des peBs Assistenten eigene Tags). Neue Korrespondenten und Typen deshalb
     mit „Automatisch“ anlegen (wie „… neu anlegen“ ab 1.16.0).
 - Karte ab 1.33.0 (Wunsch vom 28.12.2026: „Fakten, keine Vermutungen – pro Dokument eine Zeile, darunter was gut und
-  schlecht ist“): `ordnung.eingang_stand` (gesetzt/fehlt je Dokument), `tag_vorschlag` (häufigster inhaltlicher Tag
-  ähnlicher Dokumente, mit Zählung), `STATUS_TAGS` = dieselben Ausnahmen wie die Regel oben – dort mitziehen. Karte:
+  schlecht ist“): `ordnung.eingang_stand` (gesetzt/fehlt je Dokument), `tag_auswahl` (die drei häufigsten Tags
+  ähnlicher Dokumente, nur Zählung – nie „passend“ nennen), `STATUS_TAGS` = dieselben Ausnahmen wie die Regel oben – dort mitziehen. Karte:
   `_eingangZeilen`, `_eingangLaden` (Dienste `pebs_assistent.dokument_stand` ab 1.101.0 und `pebs_einkaeufe.bon_stand` ab
   1.11.0; fehlen sie, entfallen nur deren Zeilen), `_eingangTag` (`pyscript.paperless_ordnung_tags_setzen`). Titel öffnen
   den Persönlichen Assistenten, nicht Paperless – auch in den anderen Befunden (nur Unbekanntes öffnet Paperless).

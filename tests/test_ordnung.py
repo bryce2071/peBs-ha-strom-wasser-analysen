@@ -282,7 +282,7 @@ def test_posteingang_je_dokument_was_fehlt():
     d = {x["id"]: x for x in b["dokumente"]}
     assert b["anzahl"] == 3 and "Meist" not in b["text"]
     assert d[4]["fehlt"] == ["tag"] and d[4]["korrespondent"] == "Laden Muster" and d[4]["typ"] == "Kassenbon"
-    assert d[4]["tag_vorschlag"] == {"id": 1, "name": "Einkauf", "anzahl": 3, "von": 3, "grund": "absender_typ"}
+    assert d[4]["tag_auswahl"] == {"tags": [{"id": 1, "name": "Einkauf", "anzahl": 3}], "von": 3, "grund": "absender_typ"}
     assert d[5]["fehlt"] == [] and d[5]["tags"] == ["Einkauf"]
-    assert d[6]["fehlt"] == ["korrespondent", "dokumenttyp", "tag"] and "tag_vorschlag" not in d[6]
+    assert d[6]["fehlt"] == ["korrespondent", "dokumenttyp", "tag"] and "tag_auswahl" not in d[6]
     assert "ein inhaltlicher Tag bei 2" in b["text"] and "Vollständig: 1." in b["text"]

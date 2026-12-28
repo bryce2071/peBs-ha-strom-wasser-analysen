@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.33.0";
+const VERSION = "1.33.1";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -3117,7 +3117,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "<b>Neu in 1.11 – eigene Karte:</b> Erbe &amp; Vorsorge war bisher ein Bereich der Karte Strom &amp; Wasser und steht jetzt für sich: Karte „peBs Erbe &amp; Vorsorge“ (<code>type: custom:pebs-vorsorge-karte</code>), im Dashboard Finanzen als eigener Tab „Erbe &amp; Vorsorge“. Die Hinweise zu Testament, Vorsorgevollmacht, Sorgerechtsverfügung und Co. stehen nur noch hier, nicht mehr in „Das Wichtigste jetzt“ von Strom &amp; Wasser. Häkchen, Notizen, Antworten und angelegte Aufgaben sind dieselben wie vorher.",
       ],
       ordnung: [
-        "<b>Neu in 1.33 – Posteingang mit Fakten:</b> Jedes Dokument im Posteingang hat eine eigene Zeile. Darunter steht mit ✓ und ✗, was gesetzt ist und was fehlt (Absender, Dokumenttyp, Tag – beim Tag auch, welcher passt und woran das gezählt ist, mit Knopf zum Setzen), wo die Datei in Synology Drive liegt und ob Aufgaben offen sind. Bei Kassenzetteln: ob er in Einkäufe angekommen ist, ob die Summe stimmt und welche Zeilen nicht lesbar waren – <b>„Zeilen mit Bild eintragen“</b> springt zum Formular mit dem Bild der Zeile. Antippen öffnet das Dokument im <b>Persönlichen Assistenten</b>, auch bei den anderen Befunden; nur was er nicht kennt, öffnet sich in Paperless.",
+        "<b>Neu in 1.33 – Posteingang mit Fakten:</b> Jedes Dokument im Posteingang hat eine eigene Zeile. Darunter steht mit ✓ und ✗, was gesetzt ist und was fehlt (Absender, Dokumenttyp, Tag – beim Tag auch, welche Tags ähnliche Dokumente tragen, zum Antippen), wo die Datei in Synology Drive liegt und ob Aufgaben offen sind. Bei Kassenzetteln: ob er in Einkäufe angekommen ist, ob die Summe stimmt und welche Zeilen nicht lesbar waren – <b>„Zeilen mit Bild eintragen“</b> springt zum Formular mit dem Bild der Zeile. Antippen öffnet das Dokument im <b>Persönlichen Assistenten</b>, auch bei den anderen Befunden; nur was er nicht kennt, öffnet sich in Paperless.",
         "<b>Was mit den Dokumenten passiert:</b> Sie bleiben immer in Paperless. Sind Absender, Dokumenttyp und ein inhaltlicher Tag gesetzt, verlieren sie nur die Markierung „Posteingang“ und verschwinden damit hier – das passiert jetzt auch sofort beim Prüfen. Gelöscht wird nichts; nur bestätigte Doppel kommen in den Papierkorb. Was über den Persönlichen Assistenten kam, liegt zusätzlich in Synology Drive.",
         "<b>Neu in 1.32.1 – Erledigtes sieht erledigt aus:</b> Hinter <b>„Erledigt“</b> und „Zurückgestellt“ steht die Anzahl nur noch in Klammern, z. B. „Erledigt (3)“ – eine orange Zahl heißt immer: Hier ist noch etwas offen. Fertige Aufträge heißen auch so: <b>„Posteingang abgearbeitet“</b> statt „Posteingang abarbeiten“. Wartet noch ein Teil auf dich oder gab es Fehler, steht „teilweise erledigt“ dabei. „Teil 1 von 2“ heißt: Es waren mehr als 20 Dokumente, Claude hat sie in zwei Paketen bearbeitet.",
         "<b>Neu in 1.32 – Offenes und Erledigtes getrennt:</b> Unter <b>„Was noch zu tun ist“</b> steht nur, was noch offen ist: offene Befunde, laufende Aufträge, neue Antworten von Claude und Vorschläge, denen dein OK fehlt. Alles andere steht ganz unten zugeklappt unter <b>„Erledigt“</b> – abgehakte Befunde, fertige Aufträge (je Auftrag eine Zeile, aufgeklappt mit Antwort, Ergebnis und „Rückgängig“), entschiedene Vorschläge, zuletzt Gelöschtes und bewusst so Gelassenes. Ist ein Auftrag nur teilweise erledigt, steht der offene Teil oben und der erledigte unten. Zurückgestelltes hat einen eigenen zugeklappten Bereich. Nichts ist mehr ausgegraut.",
@@ -4682,10 +4682,11 @@ class PebsStromWasserKarte extends HTMLElement {
       punkte.push(d.typ ? punkt(true, `Dokumenttyp: ${esc(d.typ)}`) : punkt(false, "Dokumenttyp fehlt – es ist keiner eingetragen"));
       if ((d.tags || []).length) punkte.push(punkt(true, `Tag: ${d.tags.map(esc).join(", ")}`));
       else {
-        const v = d.tag_vorschlag;
-        punkte.push(punkt(false, `<b>Tag fehlt</b> – es ist kein inhaltlicher Tag eingetragen, nur deshalb${d.fehlt.length > 1 ? " (und wegen des oben Fehlenden)" : ""} liegt es noch hier.${v
-          ? ` Passend: <b>„${esc(v.name)}“</b> – den tragen ${v.anzahl} von ${v.von} Dokumenten ${WOHER[v.grund] || ""}.${this._hass?.services?.pyscript?.paperless_ordnung_tags_setzen ? `<div class="knoepfe klein"><button class="knopf" data-aktion="eingang-tag" data-pid="${esc(d.id)}" data-name="${esc(v.name)}"><ha-icon icon="mdi:tag-plus-outline"></ha-icon><span>Tag „${esc(v.name)}“ setzen</span></button></div>` : ""}`
-          : " Ähnliche Dokumente tragen keinen gemeinsamen Tag, deshalb kein Vorschlag."}`));
+        const v = d.tag_auswahl;
+        const setzen = !!this._hass?.services?.pyscript?.paperless_ordnung_tags_setzen;
+        punkte.push(punkt(false, `<b>Tag fehlt</b> – es ist kein inhaltlicher Tag eingetragen${d.fehlt.length > 1 ? "" : "; nur deshalb liegt es noch hier"}.${v
+          ? ` Andere Dokumente ${WOHER[v.grund] || ""} tragen: ${v.tags.map((t) => `„${esc(t.name)}“ (${t.anzahl} von ${v.von})`).join(", ")}.${setzen ? ` Welcher passt?<div class="knoepfe klein">${v.tags.map((t) => `<button class="knopf flach" data-aktion="eingang-tag" data-pid="${esc(d.id)}" data-name="${esc(t.name)}"><ha-icon icon="mdi:tag-plus-outline"></ha-icon><span>„${esc(t.name)}“ setzen</span></button>`).join("")}</div>` : ""} Passt keiner, vergibt ihn unten „Claude: Fehlendes ergänzen“.`
+          : " Unten vergibt ihn „Claude: Fehlendes ergänzen“."}`));
       }
       if (wartet.has(Number(d.id))) punkte.push(punkt(null, "Vorschlag von Claude steht unten – dein OK fehlt noch"));
       if (st.dok) {

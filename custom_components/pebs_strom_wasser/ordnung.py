@@ -165,10 +165,11 @@ def _inhaltliche(dk: dict[str, Any], tags: dict[Any, dict[str, Any]]) -> list[di
             and str(t.get("name") or "").strip().lower() not in STATUS_TAGS]
 
 
-def tag_vorschlag(dk: dict[str, Any], docs: list[dict[str, Any]], tags: dict[Any, dict[str, Any]]
+def tag_auswahl(dk: dict[str, Any], docs: list[dict[str, Any]], tags: dict[Any, dict[str, Any]]
                   ) -> dict[str, Any] | None:
-    """Welcher Tag fehlt (ab 1.33.0)? Gezählt an den Dokumenten mit demselben Absender und Typ, sonst mit demselben Typ,
-    sonst mit demselben Absender: der Tag, den mindestens die Hälfte davon trägt (mindestens zwei Dokumente)."""
+    """Welche Tags tragen ähnliche Dokumente (ab 1.33.0)? Gezählt an denen mit demselben Absender und Typ, sonst mit
+    demselben Typ, sonst mit demselben Absender: die drei häufigsten (je mindestens zwei Dokumente). Nur die Zählung –
+    ob ein Tag zu diesem Dokument passt, sagt sie nicht (ein Kassenzettel kann Lebensmittel oder Kleidung sein)."""
     k, t = dk.get("correspondent"), dk.get("document_type")
     for grund, passt in (("absender_typ", lambda x: k and t and (x.get("correspondent"), x.get("document_type")) == (k, t)),
                          ("typ", lambda x: t and x.get("document_type") == t),
@@ -176,9 +177,8 @@ def tag_vorschlag(dk: dict[str, Any], docs: list[dict[str, Any]], tags: dict[Any
         mit_tag = [i for i in (_inhaltliche(x, tags) for x in docs if x["id"] != dk["id"] and passt(x)) if i]
         zahl = Counter(i["id"] for liste in mit_tag for i in {i["id"]: i for i in liste}.values())
         if zahl:
-            nr, n = zahl.most_common(1)[0]
-            if n >= 2 and 2 * n >= len(mit_tag):
-                return {"id": nr, "name": tags[nr]["name"], "anzahl": n, "von": len(mit_tag), "grund": grund}
+            if tags_oben := [{"id": nr, "name": tags[nr]["name"], "anzahl": n} for nr, n in zahl.most_common(3) if n >= 2]:
+                return {"tags": tags_oben, "von": len(mit_tag), "grund": grund}
     return None
 
 
@@ -190,8 +190,8 @@ def eingang_stand(dk: dict[str, Any], docs: list[dict[str, Any]], tags: dict[Any
     inhalt = [str(x["name"]) for x in _inhaltliche(dk, tags)]
     fehlt = [name for name, da in (("korrespondent", k), ("dokumenttyp", t), ("tag", inhalt)) if not da]
     aus: dict[str, Any] = {"korrespondent": k, "typ": t, "tags": inhalt, "fehlt": fehlt}
-    if "tag" in fehlt and (v := tag_vorschlag(dk, docs, tags)):
-        aus["tag_vorschlag"] = v
+    if "tag" in fehlt and (v := tag_auswahl(dk, docs, tags)):
+        aus["tag_auswahl"] = v
     return aus
 
 
