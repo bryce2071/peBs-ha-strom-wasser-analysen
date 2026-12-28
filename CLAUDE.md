@@ -158,8 +158,8 @@
   Liste. Als gelesen gemeldet wird nur oben – neue Antworten stehen deshalb nie nur im zugeklappten Bereich.
 - Ein abgehakter Befund bleibt oben, solange `_plWartet` (mit Hinweis im Befund); im Menü zählt er dabei nicht.
 - Ab 1.32.1 (Wunsch vom 28.12.2026): Zugeklappte Bereiche („Erledigt“, „Zurückgestellt“, auch `_hBereichHtml`) zeigen die
-  Anzahl nur als Text in Klammern, nie als `.g-zahl` – die Zahl erschien beim Nutzer trotz `.g-zahl.grau` orange (vermutlich
-  färbt „peBs Menü-Zahlen“ alle `.g-zahl` der Karte) und sah nach Unerledigtem aus. Fertige Aufträge: `_plText`/`PL_FERTIG`
+  Anzahl nur als Text in Klammern, nie als `.g-zahl` – die Zahl erschien beim Nutzer trotz `.g-zahl.grau` orange (geprüft:
+  „peBs Menü-Zahlen“ färbt bei `bereiche: true` alle `.g-zahl` der Karte orange, solange der Unterpunkt mitzählt) und sah nach Unerledigtem aus. Fertige Aufträge: `_plText`/`PL_FERTIG`
   („Posteingang abgearbeitet“; Texte aus `paperless_regeln.AUFGABEN` im Assistenten – neue dort auch hier ergänzen), sonst
   „teilweise erledigt“ (`_plGanzFertig`).
 - Wieder öffnen: Beim Abhaken merkt sich die Antwort die Dokumente (`dokumente`, `ordnung.gesehen`); kommen neue dazu,
