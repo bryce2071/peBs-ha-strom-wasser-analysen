@@ -4,8 +4,8 @@ from __future__ import annotations
 
 DOMAIN = "pebs_strom_wasser"
 NAME = "peBs Strom & Wasser"
-VERSION = "1.31.0"
-REPO = "https://github.com/bryce2071/peBs-strom-wasser-kostentracking"
+VERSION = "1.31.1"
+REPO = "https://github.com/bryce2071/peBs-ha-strom-wasser-analysen"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
 STATIC_URL = "/pebs_strom_wasser_dateien"

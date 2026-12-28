@@ -2,6 +2,8 @@
 
 ## Versionsnummern und Releases
 
+- Umbenannt am 28.12.2026: Das Repo hieß bis dahin `peBs-strom-wasser-kostentracking`. GitHub leitet alte Adressen weiter; der Marketplace
+  behält in Home Assistant Ordner, Domain und Karten-Adresse unverändert – dort heißt also nichts neu.
 - Jede Änderung an `custom_components/` bekommt eine neue Versionsnummer `x.y.z`: Fehlerbehebung → z, neue Funktion → y, große Umstellung → x.
 - Die Nummer steht an diesen Stellen und muss überall gleich sein (der Test `tests/test_paket.py` prüft das):
   - `custom_components/pebs_strom_wasser/manifest.json` („version“)
@@ -343,7 +345,7 @@ Entschieden beim ersten Lauf mit echten Daten – nicht zurückdrehen, ohne den 
 
 ## Korrigieren aus dem peBs Assistenten (ab 1.24.0)
 
-- Dienst `verbund_korrektur` (Vertrag: `docs/verbund.md` im Repo peBs-Assistent, Punkt 9; `aktion` stand | weg | zurueck |
+- Dienst `verbund_korrektur` (Vertrag: `docs/verbund.md` im Repo peBs-ha-assistent, Punkt 9; `aktion` stand | weg | zurueck |
   aendern | annehmen, `paperless_id`/`dokument`, `id`, `wert`). „Gehört nicht zu Strom & Wasser“ lässt ein Dokument hier nicht mehr zählen. Code: `koordinator.async_verbund_korrektur`: `eingaben.dokumente_aus`, ausgelassen in `gesamt.belege_aus`.
   Die Karte des Assistenten zeigt die Knöpfe unter „Verarbeitet und weitergeleitet an“ – ändern sich Felder, dort mitziehen.
 
@@ -356,7 +358,7 @@ Entschieden beim ersten Lauf mit echten Daten – nicht zurückdrehen, ohne den 
     (nebeneinander, am Handy untereinander). Nur dann eine Aufgabe.
   - Anderes Datum, anderer Betrag, andere Nummer oder eine andere Person im Haushalt: kein Doppel, keine Frage.
 - Dokumente (Paperless, Synology Drive) prüft und löscht nur peBs Assistent; hier geht es um die eigenen Einträge.
-  Vorbild: Repo peBs-Assistent, `dubletten_logik.py`, `dubletten.py`, in der Karte `_dublettenHtml` und
+  Vorbild: Repo peBs-ha-assistent, `dubletten_logik.py`, `dubletten.py`, in der Karte `_dublettenHtml` und
   `_dubletteFrageHtml` (dort in der CLAUDE.md: „Dubletten ab“).
 - Diese Regel ist hier nur festgehalten. Was es in dieser Integration schon gegen Doppeltes gibt, steht oben; bei der
   nächsten passenden Änderung angleichen. Verlangt eine Regel oben ausdrücklich ein OK vor dem Löschen, vorher fragen.

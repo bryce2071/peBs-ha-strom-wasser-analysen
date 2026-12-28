@@ -1,6 +1,6 @@
 """peBs-Verbund (ab 1.20.0): Hinweise für die Zentrale im peBs Assistenten (ab 1.69.0) – ohne Home Assistant.
 
-Beschreibung des Verbunds: ``docs/verbund.md`` im Repo peBs-Assistent. Die Zentrale holt die Hinweise über
+Beschreibung des Verbunds: ``docs/verbund.md`` im Repo peBs-ha-assistent. Die Zentrale holt die Hinweise über
 ``verbund_eintraege`` und meldet Antworten aus anderen Integrationen über ``verbund_status``. Die Hinweise hier haben
 keine gleiche Sache in anderen Integrationen (Thema mit Vorsatz „sw_“) – der Verbund zeigt aber darunter, was die
 anderen dazu wissen (Buchungen des Versorgers über ``haendler:``, Dokumente über ``paperless:``), und schließt mit
