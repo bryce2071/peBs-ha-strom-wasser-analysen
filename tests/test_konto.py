@@ -8,8 +8,9 @@ from test_finanzguru import STAND, beispiel
 
 from custom_components.pebs_strom_wasser import abgaben, auslesen, auswertung, finanzguru, gesamt
 
-OPT = {"personen": 4, "kinder": 2, "wohnflaeche": 150.0, "grundstueck": 0.0, "bodenrichtwert": 0.0, "hebesatz": 250.0,
-       "versiegelt": 0.0, "pool": 0.0, "garten": 0.0, "dyn_aufschlag": 19.0, "dyn_grundpreis": 12.0}
+OPT = {"personen": 4, "kinder": 2, "wohnflaeche": 150.0, "grundstueck": 0.0, "bodenrichtwert": 0.0, "hebesatz": 380.0,
+       "versiegelt": 0.0, "pool": 0.0, "garten": 0.0, "dyn_aufschlag": 19.0, "dyn_grundpreis": 12.0,
+       "wasser_tarif": {"ab": "2024-01-01", "wasser_m3_netto": 2.62, "grund_monat_netto": 3.8, "schmutz_m3": 2.15, "niederschlag_m2_jahr": 0.27}}
 
 
 @pytest.fixture(scope="module")

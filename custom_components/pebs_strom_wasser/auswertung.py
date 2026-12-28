@@ -141,12 +141,17 @@ def hinweise(strom: dict[str, Any], energie: dict[str, Any], wasser: dict[str, A
             quellen=[quelle("stromsteuer_2027")])
     p14a = strom.get("paragraph14a") or energie.get("paragraph14a")
     if p14a and akt:
-        brutto = round(STROM["modul1_netto_jahr"]["wert"] * (1 + STROM["mwst"]), 2)
+        # ab 1.29.0: Pauschale und Stand aus den Einstellungen „Gemeinde & Versorger“; leer = ohne Betrag
+        netto = float(opt.get("modul1_netto_jahr") or 0)
+        brutto = round(netto * (1 + STROM["mwst"]), 2) if netto else None
+        stand = f" (Stand {opt['preisstand']})" if opt.get("preisstand") else ""
+        betrag = (f"pauschal um rund {_eur(brutto)} brutto im Jahr{stand}" if brutto else
+                  "pauschal (Betrag laut Preisblatt des Netzbetreibers – in den Einstellungen unter "
+                  "„Gemeinde & Versorger“ eintragen, dann rechnet die Karte mit)")
         neu(_id("strom", "14a", akt["lieferant"]), "strom",
             f"§ 14a Modul 1: Netzentgelt-Gutschrift auf der Rechnung von {akt['lieferant']} prüfen",
             f"Die Wärmepumpe ist als steuerbare Verbrauchseinrichtung angemeldet (Modul 1). Der Netzbetreiber "
-            f"reduziert das Netzentgelt pauschal um rund {_eur(brutto)} brutto im Jahr (Stand "
-            f"{STROM['modul1_netto_jahr']['stand']}). Der Lieferant muss das als eigene Position ausweisen – fehlt "
+            f"reduziert das Netzentgelt {betrag}. Der Lieferant muss das als eigene Position ausweisen – fehlt "
             f"sie, nachfragen.", "mittel", ersparnis=brutto, quellen=[quelle("enwg_14a"), quelle("bnetza_14a")])
     ab = strom.get("abschlag")
     if ab and akt:
@@ -224,10 +229,11 @@ def hinweise(strom: dict[str, Any], energie: dict[str, Any], wasser: dict[str, A
             f"{ast['amortisation_jahre']} Jahren (Eichung alle {ast['eichung_jahre']} Jahre).", "mittel",
             ersparnis=ast["ersparnis_jahr"])
     elif not ast:
+        schmutz = (wasser.get("tarif") or {}).get("schmutz_m3")  # ab 1.29.0: kann fehlen
         neu("wasser_gartenzaehler", "wasser", "Pool und Garten: Abwassergebühr sparen",
             "Wasser für Pool und Garten fließt nicht in den Kanal. Über einen geeichten Zwischenzähler entfällt "
-            "dafür die Schmutzwassergebühr (" + f"{wasser['tarif']['schmutz_m3']:.2f}".replace(".", ",")
-            + " €/m³). In den Optionen Poolvolumen und Gartenwasser eintragen, dann rechnet die Integration die "
+            "dafür die Schmutzwassergebühr" + (" (" + f"{schmutz:.2f}".replace(".", ",") + " €/m³)" if schmutz else "")
+            + ". In den Optionen Poolvolumen und Gartenwasser eintragen, dann rechnet die Integration die "
             "Ersparnis aus.", "info")
     prog_w = wasser.get("prognose")
     if prog_w and prog_w.get("liter_person_tag") and prog_w["liter_person_tag"] > wasser["richtwert_liter"] * 1.3:

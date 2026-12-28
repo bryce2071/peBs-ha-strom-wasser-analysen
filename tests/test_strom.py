@@ -121,6 +121,18 @@ def test_schlussrechnung_des_alten_lieferanten_ueberfaellig(ergebnis):
     assert sr["schaetzung"] and sr["ergebnis"] < 0  # Abschläge (5 × 220 €) > Kosten → Guthaben
 
 
+def test_grundversorgung_nur_aus_den_einstellungen():
+    """Ab 1.29.0: ohne Einstellung kein Vergleich mit der Grundversorgung, mit Einstellung wie bisher."""
+    ha = {"monate": {}, "stunden_bezug": stunden("2026-11-01T00:00", "2026-12-05T00:00")}
+    ohne = strom.auswerten(belege(), {}, ha, HEUTE, UTC)
+    assert ohne["vergleich"]["grundversorgung"] is None and ohne["vergleich"]["destatis_ct"]
+    gv = {"name": "Grundversorgung GWM Musterdorf", "ap_ct": 40.0, "gp_monat": 12.0, "stand": "07/2026"}
+    mit = strom.auswerten(belege(), {}, ha, HEUTE, UTC, grundversorgung=gv)
+    g, kwh = mit["vergleich"]["grundversorgung"], mit["vergleich"]["kwh_jahr"]
+    assert g["name"] == "Grundversorgung GWM Musterdorf" and g["stand"] == "07/2026"
+    assert g["kosten_jahr"] == pytest.approx(kwh * 0.40 + 144, abs=1)
+
+
 def test_ohne_vertrag_keine_prognose():
     e = strom.auswerten([], {}, {"monate": {}}, HEUTE)
     assert e["aktuell"] is None and e["prognose"] is None and e["abschlag"] is None

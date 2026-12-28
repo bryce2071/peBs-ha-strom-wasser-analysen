@@ -12,11 +12,32 @@ def beleg(text, titel="Dokument", datum="2026-01-01", bid=1):
     return b
 
 
-OPT = {"personen": 4, "kinder": 2, "wohnflaeche": 150.0, "grundstueck": 0.0, "bodenrichtwert": 0.0, "hebesatz": 250.0,
-       "versiegelt": 0.0, "pool": 30.0, "garten": 10.0, "dyn_aufschlag": 19.0, "dyn_grundpreis": 12.0}
+OPT = {"personen": 4, "kinder": 2, "wohnflaeche": 150.0, "grundstueck": 0.0, "bodenrichtwert": 0.0, "hebesatz": 380.0,
+       "versiegelt": 0.0, "pool": 30.0, "garten": 10.0, "dyn_aufschlag": 19.0, "dyn_grundpreis": 12.0,
+       "wasser_tarif": {"ab": "2024-01-01", "wasser_m3_netto": 2.62, "grund_monat_netto": 3.8, "schmutz_m3": 2.15, "niederschlag_m2_jahr": 0.27}}
 
 
 # ---------------------------------------------------------------- Wasser
+
+def test_wasser_ohne_einstellungen_aus_der_rechnung():
+    """Ab 1.29.0: ohne Gebühren in den Einstellungen gilt, was die letzte Abrechnung sagt – nichts aus dem Code."""
+    opt = {k: v for k, v in OPT.items() if k != "wasser_tarif"}
+    w = wasser.auswerten([beleg(WASSER_JAHR)], {}, opt, HEUTE)
+    assert w["tarif"]["quelle"] == "rechnung" and w["tarif"]["schmutz_m3"] == 2.22
+    assert w["tarif"]["niederschlag_m2_jahr"] == 0.24
+    leer = wasser.auswerten([], {}, opt, HEUTE)
+    assert leer["tarif"]["wasser_m3"] is None and leer["prognose"] is None and leer["tarif"]["quelle"] is None
+
+
+def test_grundsteuer_hebesatz_aus_dem_bescheid():
+    """Ab 1.29.0: ohne Hebesatz in den Einstellungen zählt der aus dem Grundsteuerbescheid."""
+    opt = {**OPT, "hebesatz": 0.0, "grundstueck": 600.0, "bodenrichtwert": 300.0}
+    ab = abgaben.auswerten([beleg(GRUNDSTEUER, "Grundsteuerbescheid 2025")], {}, opt, HEUTE, None, None, None)
+    assert ab["grundsteuer"]["hebesatz"] == 380
+    ohne = abgaben.auswerten([], {}, opt, HEUTE, None, None, None)
+    assert ohne["grundsteuer"]["hebesatz"] is None
+    assert ohne["grundsteuer"]["rechner"] == {"flaeche": 600.0, "bodenrichtwert": 300.0}  # nur vorbelegt
+
 
 def test_wasser_prognose_luecken_und_absetzung():
     w = wasser.auswerten([beleg(WASSER_JAHR)], {}, OPT, HEUTE)
@@ -51,11 +72,11 @@ def test_zwei_grundsteuer_abbuchungen_mit_gleichem_namen():
     fg = beleg(FINANZGURU, "Deine Vorschau", "2026-11-28", 2)
     ab = abgaben.auswerten([fg], {}, OPT, HEUTE, {"kosten_jahr": 3000.0}, {"kosten_jahr": 900.0}, 300.0, 1200.0)
     g = ab["grundsteuer"]
-    assert sorted(o["jahresbetrag"] for o in g["objekte"]) == [48.4, 221.0]
-    assert g["summe_jahr"] == 269.4 and g["faelligkeiten"][0] == {"datum": "2027-02-15", "betrag": 67.35}
+    assert sorted(o["jahresbetrag"] for o in g["objekte"]) == [39.4, 243.96]
+    assert g["summe_jahr"] == 283.36 and g["faelligkeiten"][0] == {"datum": "2027-02-15", "betrag": 70.84}
     assert ab["rundfunk"]["jahr"] == pytest.approx(220.32)
     posten = {p["name"]: p["jahr"] for p in ab["hauskosten"]["posten"]}
-    assert posten == {"Strom": 3000.0, "Wasser & Abwasser": 900.0, "Grundsteuer": 269.4, "Rundfunkbeitrag": 220.32,
+    assert posten == {"Strom": 3000.0, "Wasser & Abwasser": 900.0, "Grundsteuer": 283.36, "Rundfunkbeitrag": 220.32,
                       "Haus-Versicherungen": 1200.0, "Einspeisevergütung": -300.0}
     assert ab["hauskosten"]["summe_monat"] == pytest.approx(sum(posten.values()) / 12, abs=0.01)
 
@@ -66,14 +87,14 @@ def test_abbuchung_einem_objekt_zuordnen_und_anteil():
                              "flaeche": 1000, "anteil": 0.25}]}
     ab = abgaben.auswerten([fg], hand, OPT, HEUTE, None, None, None)
     o = next(x for x in ab["grundsteuer"]["objekte"] if x["name"] == "Wiese am Bach")
-    assert o["jahresbetrag"] == 48.4 and o["eigener_anteil"] == 12.1
+    assert o["jahresbetrag"] == 39.4 and o["eigener_anteil"] == 9.85
     assert set(o["quellen"]) == {"abbuchung", "hand"} and o["bodenrichtwert_impliziert"] > 0
 
 
 def test_bescheid_wird_gelesen():
     ab = abgaben.auswerten([beleg(GRUNDSTEUER, "Grundsteuerbescheid 2025")], {}, OPT, HEUTE, None, None, None)
     o = ab["grundsteuer"]["objekte"][0]
-    assert o["jahresbetrag"] == 221.0 and o["quellen"] == ["bescheid"] and o["dokumente"]
+    assert o["jahresbetrag"] == 243.96 and o["quellen"] == ["bescheid"] and o["dokumente"]
 
 
 def test_alte_finanzguru_posten_veralten():

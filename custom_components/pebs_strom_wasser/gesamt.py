@@ -36,7 +36,11 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
           "verworfen": {"monate": verworfen, "stunden": stunden_weg}}
     e = daten.get("eingaben") or {}
     opt = k["opt"]
-    s = strom.auswerten(belege, e, ha, heute, k.get("tz"))
+    gv = opt.get("grundversorgung")  # ab 1.29.0 aus den Einstellungen „Gemeinde & Versorger“
+    if gv:
+        gv = {**gv, "name": f"Grundversorgung {opt['versorger']}" if opt.get("versorger") else "Grundversorgung",
+              "stand": opt.get("preisstand") or ""}
+    s = strom.auswerten(belege, e, ha, heute, k.get("tz"), grundversorgung=gv)
     en = energie.auswerten(ha, belege, e, s["vertraege"], heute)
     w = wasser.auswerten(belege, e, opt, heute)
     # Zähler 1.8.0, 2.8.0 und Wasser mit allen Ständen, Tageswerten und Prognose (ab 1.21.0)
@@ -82,8 +86,10 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
         if export else None,
         "vorsorge": v, "ordnung": o, "dynamisch": dyn, "dokumente": dokumente[:200],
         "eingaben": {x: e.get(x) for x in ("tarife", "zaehler", "abrechnungen", "grundsteuer")},
-        "quellen_ha": ha.get("quellen"), "tabellen": wissen.tabellen_fuer_karte(),
-        "texte": {"strom": wissen.STROM_TIPPS, "grundsteuer_schritte": wissen.GRUNDSTEUER_SCHRITTE,
+        "quellen_ha": ha.get("quellen"), "tabellen": wissen.tabellen_fuer_karte(ab["grundsteuer"].get("hebesatz")),
+        "texte": {"strom": wissen.STROM_TIPPS,
+                  "grundsteuer_schritte": wissen.grundsteuer_schritte(opt.get("gemeinde") or "",
+                                                                     ab["grundsteuer"].get("hebesatz")),
                   "grundsteuer_tipps": wissen.GRUNDSTEUER_TIPPS},
         "quellen": {q: wissen.quelle(q) for q in wissen.Q}, "stand_wissen": wissen.STAND_WISSEN,
     }

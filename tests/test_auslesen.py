@@ -56,10 +56,29 @@ def test_jahresrechnung_mit_netto_und_brutto():
 
 @pytest.mark.parametrize(("text", "name"), [("Ihr Lieferant: grüüün Energie", "grüüün"),
                                             ("MÜNCH ENERGIE GmbH", "grüüün"), ("enercity AG", "enercity"),
-                                            ("Gemeindewerke Sinzheim", "GWS Sinzheim"),
+                                            ("Gemeindewerke Musterdorf", "Gemeindewerke Musterdorf"),
                                             ("Stadtwerke Musterstadt", "Stadtwerke Musterstadt"), ("Bäckerei", None)])
 def test_lieferanten(text, name):
     assert a.lieferant(text) == name
+
+
+def test_ortsversorger_aus_den_einstellungen():
+    """Ab 1.29.0: Name und Schreibweisen des örtlichen Versorgers kommen aus den Einstellungen."""
+    try:
+        a.ortsversorger("GWM Musterdorf", "Gemeindewerke Musterdorf, GW Musterdorf\nGWM Gemeindewerke")
+        for text in ("Gemeindewerke Musterdorf", "GW-Musterdorf", "gw  musterdorf", "GWM Gemeindewerke"):
+            assert a.lieferant(text) == "GWM Musterdorf", text
+        assert a.lieferant("Stadtwerke Musterstadt") == "Stadtwerke Musterstadt"
+        a.ortsversorger("GWM Musterdorf", "")  # ohne Schreibweisen zählt der Name selbst
+        assert a.lieferant("Rechnung der GWM Musterdorf") == "GWM Musterdorf"
+    finally:
+        a.ortsversorger("", "")
+    assert a.lieferant("Gemeindewerke Musterdorf") == "Gemeindewerke Musterdorf"
+
+
+def test_belegdatum_ort_den():
+    """Ab 1.29.0: „Ort, den …“ für jeden Ort, nicht nur für einen fest eingetragenen."""
+    assert a.belegdatum("Gemeindewerke Musterdorf\nMusterdorf, den 12.03.2026\nRechnung") == "2026-03-12"
 
 
 def test_vertragsbestaetigung():
@@ -100,8 +119,8 @@ def test_wasserabrechnung():
     b = lesen(WASSER_JAHR)
     w = b["sparten"]["wasser"]
     assert "strom" not in b["sparten"]
-    assert (w["m3"], w["wasser_brutto"], w["schmutzwasser"], w["niederschlag"]) == (150.0, 450.0, 370.5, 21.6)
-    assert w["gesamt"] == 842.10 and w["schmutz_m3_preis"] == 2.47 and w["niederschlag_m2_jahr"] == 0.18
+    assert (w["m3"], w["wasser_brutto"], w["schmutzwasser"], w["niederschlag"]) == (150.0, 450.0, 333.0, 28.8)
+    assert w["gesamt"] == 811.80 and w["schmutz_m3_preis"] == 2.22 and w["niederschlag_m2_jahr"] == 0.24
     assert w["abschlag_neu"] == 75.0 and w["ergebnis"] == -12.34 and w["zaehler"] == "12345678"
 
 
@@ -131,12 +150,12 @@ def test_energietraegermix_mit_erdgas_bleibt_strom():
 def test_grundsteuerbescheid():
     b = lesen(GRUNDSTEUER, "Grundsteuerbescheid 2025")
     g = b["grundsteuer"]
-    assert g["jahresbetrag"] == 221.0 and g["hebesatz"] == 250 and g["messbetrag"] == 88.4
-    assert g["quartal"] == 55.25 and g["jahr"] == 2025 and g["art"] == "bescheid"
+    assert g["jahresbetrag"] == 243.96 and g["hebesatz"] == 380 and g["messbetrag"] == 64.2
+    assert g["quartal"] == 60.99 and g["jahr"] == 2025 and g["art"] == "bescheid"
 
 
 def test_messbescheid_ohne_jahresbetrag():
-    g = a.grundsteuer("Grundsteuermessbescheid\nSteuermessbetrag 88,40 EUR")
+    g = a.grundsteuer("Grundsteuermessbescheid\nSteuermessbetrag 64,20 EUR")
     assert g["art"] == "messbescheid" and "jahresbetrag" not in g
 
 
@@ -150,7 +169,7 @@ def test_kfw_zusage():
 def test_finanzguru_gleiche_namen_bleiben_getrennt():
     b = lesen(FINANZGURU, "Deine Vorschau")
     fg = b["finanzguru"]
-    assert [f["betrag"] for f in fg] == [55.25, 12.10, 55.08]
+    assert [f["betrag"] for f in fg] == [60.99, 9.85, 55.08]
     assert fg[2]["fraglich"] is True and fg[2]["name"] == "Rundfunkbeitrag ARD ZDF"
 
 

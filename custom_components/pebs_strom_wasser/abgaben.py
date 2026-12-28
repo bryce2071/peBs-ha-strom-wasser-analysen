@@ -16,9 +16,9 @@ RHYTHMUS_JE_JAHR = {"monatlich": 12, "zweimonatlich": 6, "vierteljährlich": 4, 
 def grundsteuer_rechnen(flaeche: float | None, bodenrichtwert: float | None, hebesatz: float | None,
                         wohnen: bool = True) -> dict[str, Any] | None:
     """Bodenwertmodell Baden-Württemberg: Fläche × Bodenrichtwert × Messzahl × Hebesatz."""
-    if not flaeche or not bodenrichtwert:
+    if not flaeche or not bodenrichtwert or not hebesatz:
         return None
-    hs = hebesatz or GRUNDSTEUER["hebesatz_b"]["wert"]
+    hs = hebesatz
     messzahl = GRUNDSTEUER["messzahl_promille"] / 1000 * (1 - (GRUNDSTEUER["wohnen_abschlag"] if wohnen else 0))
     wert = flaeche * bodenrichtwert
     mess = wert * messzahl
@@ -26,6 +26,14 @@ def grundsteuer_rechnen(flaeche: float | None, bodenrichtwert: float | None, heb
     return {"flaeche": flaeche, "bodenrichtwert": bodenrichtwert, "grundsteuerwert": round(wert, 2),
             "messzahl_promille": round(messzahl * 1000, 3), "messbetrag": round(mess, 2), "hebesatz": hs,
             "jahr": round(steuer, 2), "quartal": round(steuer / 4, 2)}
+
+
+def _zahl(x: Any) -> float | None:
+    """Zahl aus Bescheid oder Handeintrag („380“, „380,5“); sonst None."""
+    try:
+        return float(str(x).replace(",", ".")) or None
+    except (TypeError, ValueError):
+        return None
 
 
 def bodenrichtwert_aus_steuer(jahr: float, flaeche: float, hebesatz: float, wohnen: bool = True) -> float | None:
@@ -150,7 +158,9 @@ def auswerten(belege: list[dict[str, Any]], eingaben: dict[str, Any], opt: dict[
             if h.get(k) not in (None, ""):
                 o[k] = h[k]
         o["quellen"].append("hand")
-    hebesatz = float(opt.get("hebesatz") or 0) or GRUNDSTEUER["hebesatz_b"]["wert"]
+    # ab 1.29.0: Hebesatz aus den Einstellungen, sonst aus dem neuesten Grundsteuerbescheid – nicht mehr fest im Code
+    hebesatz = float(opt.get("hebesatz") or 0) or next(
+        (z for o in reversed(list(objekte.values())) if (z := _zahl(o.get("hebesatz")))), None)
     for o in objekte.values():
         if o.get("jahresbetrag"):
             o["quartal"] = round(o["jahresbetrag"] / 4, 2)
@@ -163,6 +173,8 @@ def auswerten(belege: list[dict[str, Any]], eingaben: dict[str, Any], opt: dict[
             o["nachgerechnet"] = grundsteuer_rechnen(o["flaeche"], o["bodenrichtwert"], o.get("hebesatz") or hebesatz)
     rechner = grundsteuer_rechnen(float(opt.get("grundstueck") or 0) or None,
                                   float(opt.get("bodenrichtwert") or 0) or None, hebesatz)
+    if not rechner and opt.get("grundstueck") and opt.get("bodenrichtwert"):  # ohne Hebesatz: nur vorbelegen
+        rechner = {"flaeche": float(opt["grundstueck"]), "bodenrichtwert": float(opt["bodenrichtwert"])}
     summe = round(sum(o.get("eigener_anteil") or o.get("jahresbetrag") or 0 for o in objekte.values()), 2) or None
     faellig = _faelligkeiten(heute, round(summe / 4, 2) if summe else None)
     # Abfall

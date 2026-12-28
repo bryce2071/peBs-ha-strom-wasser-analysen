@@ -31,11 +31,16 @@ from .const import (
     CONF_DYN_GRUNDPREIS,
     CONF_EINSPEISUNG,
     CONF_GARTEN,
+    CONF_GEMEINDE,
     CONF_GRUNDSTUECK,
+    CONF_GV_AP,
+    CONF_GV_GP,
     CONF_HEBESATZ,
     CONF_IMAP,
     CONF_INTERVALL,
     CONF_KINDER,
+    CONF_MODUL1,
+    CONF_NIEDERSCHLAG,
     CONF_ORDNUNG,
     CONF_PAPERLESS,
     CONF_PAPERLESS_SUCHE,
@@ -43,10 +48,17 @@ from .const import (
     CONF_POOL,
     CONF_PREIS_HELFER,
     CONF_PREIS_SYNC,
+    CONF_PREISSTAND,
     CONF_PV,
+    CONF_SCHMUTZ,
     CONF_SPOT,
     CONF_VERSIEGELT,
+    CONF_VERSORGER,
+    CONF_VERSORGER_NAMEN,
     CONF_WALLBOX,
+    CONF_WASSER_AB,
+    CONF_WASSER_GRUND,
+    CONF_WASSER_M3,
     CONF_WEBDAV,
     CONF_WOHNFLAECHE,
     CONF_WP_STROM,
@@ -110,6 +122,8 @@ class Uebersicht:
         self.hass = hass
         self.entry = entry
         self.opt: dict[str, Any] = {**STANDARD, **(entry.data or {}), **(entry.options or {})}
+        # ab 1.29.0: Schreibweisen des örtlichen Versorgers kommen aus den Einstellungen, nicht aus dem Code
+        auslesen.ortsversorger(self.opt.get(CONF_VERSORGER) or "", self.opt.get(CONF_VERSORGER_NAMEN) or "")
         self.speicher: Store[dict[str, Any]] = Store(hass, SPEICHER_VERSION, f"{DOMAIN}.{entry.entry_id}")
         self.daten: dict[str, Any] = _leer()
         self.ergebnis: dict[str, Any] = {}
@@ -285,7 +299,25 @@ class Uebersicht:
                         "versiegelt": float(self.opt.get(CONF_VERSIEGELT) or 0),
                         "pool": float(self.opt.get(CONF_POOL) or 0), "garten": float(self.opt.get(CONF_GARTEN) or 0),
                         "dyn_aufschlag": float(self.opt.get(CONF_DYN_AUFSCHLAG) or 19.0),
-                        "dyn_grundpreis": float(self.opt.get(CONF_DYN_GRUNDPREIS) or 12.0)}}
+                        "dyn_grundpreis": float(self.opt.get(CONF_DYN_GRUNDPREIS) or 12.0),
+                        **self._ort()}}
+
+    def _ort(self) -> dict[str, Any]:
+        """Gemeinde & Versorger (ab 1.29.0): Werte, die nur für den eigenen Ort gelten – leer = nicht bekannt."""
+        def zahl(conf: str) -> float | None:
+            return float(self.opt.get(conf) or 0) or None
+
+        roh = str(self.opt.get(CONF_WASSER_AB) or "").strip()
+        ab = roh if re.fullmatch(r"\d{4}-\d{2}-\d{2}", roh) else auslesen.datum(roh)
+        wasser = {"ab": ab, "wasser_m3_netto": zahl(CONF_WASSER_M3),
+                  "grund_monat_netto": zahl(CONF_WASSER_GRUND), "schmutz_m3": zahl(CONF_SCHMUTZ),
+                  "niederschlag_m2_jahr": zahl(CONF_NIEDERSCHLAG)}
+        return {"gemeinde": str(self.opt.get(CONF_GEMEINDE) or "").strip(),
+                "versorger": str(self.opt.get(CONF_VERSORGER) or "").strip(),
+                "grundversorgung": {"ap_ct": zahl(CONF_GV_AP), "gp_monat": zahl(CONF_GV_GP) or 0.0}
+                if zahl(CONF_GV_AP) else None,
+                "modul1_netto_jahr": zahl(CONF_MODUL1), "preisstand": str(self.opt.get(CONF_PREISSTAND) or "").strip(),
+                "wasser_tarif": wasser if any(v for k, v in wasser.items() if k != "ab") else None}
 
     # ------------------------------------------------------------------ Home Assistant: Energie-Statistiken
 

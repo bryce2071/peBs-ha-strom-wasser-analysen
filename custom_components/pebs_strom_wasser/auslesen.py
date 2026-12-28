@@ -30,9 +30,20 @@ LIEFERANTEN: list[tuple[str, str]] = [
     (r"\benbw\b", "EnBW"),
     (r"vattenfall", "Vattenfall"),
     (r"\be\.on\b|\beon energie", "E.ON"),
-    (r"gemeindewerke sinzheim|gw[- ]sinzheim|gws gemeindewerke", "GWS Sinzheim"),
-    (r"stadtwerke [a-zäöüß-]+", ""),
+    (r"(?:stadt|gemeinde)werke [a-zäöüß-]+", ""),
 ]
+# Örtlicher Versorger aus den Einstellungen (ab 1.29.0): (Muster, Name) – geht den allgemeinen Mustern vor
+ORTSVERSORGER: list[tuple[str, str]] = []
+
+
+def ortsversorger(name: str, schreibweisen: str | list[str]) -> None:
+    """Schreibweisen des örtlichen Versorgers setzen; Leerzeichen und Bindestriche gelten gleich."""
+    teile = schreibweisen if isinstance(schreibweisen, list) else re.split(r"[,;\n]", str(schreibweisen or ""))
+    name = str(name or "").strip()
+    muster = [r"[\s-]+".join(re.escape(w) for w in t.lower().replace("-", " ").split()) for t in teile if t.strip()]
+    if name and not muster:
+        muster = [r"[\s-]+".join(re.escape(w) for w in name.lower().replace("-", " ").split())]
+    ORTSVERSORGER[:] = [(m, name) for m in muster] if name else []
 
 
 # ---------------------------------------------------------------- Grundbausteine
@@ -115,7 +126,7 @@ def _zeitraum(text: str) -> tuple[str | None, str | None]:
 
 def lieferant(text: str, titel: str = "") -> str | None:
     t = f"{titel}\n{text}".lower()
-    for muster, name in LIEFERANTEN:
+    for muster, name in (*ORTSVERSORGER, *LIEFERANTEN):
         m = re.search(muster, t)
         if m:
             return name or m.group(0).title()
@@ -123,7 +134,7 @@ def lieferant(text: str, titel: str = "") -> str | None:
 
 
 def belegdatum(text: str) -> str | None:
-    for muster in (rf"Rechnungsdatum:?\s*({_D})", rf"Sinzheim, den\s*({_D})", rf"\b(?:Datum|den):?\s*({_D})"):
+    for muster in (rf"Rechnungsdatum:?\s*({_D})", rf"[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß.\- ]{{1,40}}, den\s*({_D})", rf"\b(?:Datum|den):?\s*({_D})"):
         d = datum(_erstes(muster, text))
         if d:
             return d
@@ -194,7 +205,7 @@ def strom_rechnung(t: str) -> dict[str, Any] | None:
             s["ap_ct_brutto"] = ct
     if "ap_ct_brutto" not in s and s.get("ap_ct_netto"):
         s["ap_ct_brutto"] = round(s["ap_ct_netto"] * 1.19, 4)
-    # Grundpreis (GWS: fester Leistungspreis + Verrechnungspreis, brutto je Jahr)
+    # Grundpreis (manche Gemeindewerke: fester Leistungspreis + Verrechnungspreis, brutto je Jahr)
     lp = _betrag(r"Fester Leistungspreis\s+(\d{1,4},\d{2,4})\s*EUR/Jahr", t)
     vp = _betrag(r"Verrechnungspreis\s+(\d{1,4},\d{2,4})\s*EUR/Jahr", t)
     if lp or vp:
@@ -395,7 +406,7 @@ def einspeise_staende(t: str) -> list[dict[str, Any]]:
 
 
 def zaehlerstaende(t: str) -> list[dict[str, Any]]:
-    """Zählerstände mit Datum: Tabellen (Zähler, Zeitraum, Anfangs-/Endstand), GWS-Blöcke, Portalansichten."""
+    """Zählerstände mit Datum: Tabellen (Zähler, Zeitraum, Anfangs-/Endstand), Blöcke der Gemeindewerke, Portalansichten."""
     aus: list[dict[str, Any]] = []
     ablesung = ablesebestaetigung(t)
     if ablesung:

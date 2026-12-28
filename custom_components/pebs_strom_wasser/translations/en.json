@@ -10,7 +10,6 @@
           "wohnflaeche": "Living area",
           "grundstueck_m2": "Plot area",
           "bodenrichtwert": "Standard land value",
-          "hebesatz": "Property tax multiplier B",
           "versiegelte_flaeche": "Sealed area",
           "pool_m3": "Pool water per year",
           "garten_m3": "Garden water per year"
@@ -21,10 +20,43 @@
           "wohnflaeche": "Used for costs per m².",
           "grundstueck_m2": "Used by the property tax calculator.",
           "bodenrichtwert": "From BORIS-BW, as of 1 Jan 2022.",
-          "hebesatz": "Leave empty for the stored municipal value.",
           "versiegelte_flaeche": "For the rainwater fee; empty = from the bill.",
           "pool_m3": "Filling and topping up, for the garden meter saving.",
           "garten_m3": "Watering, irrigation."
+        }
+      },
+      "ort": {
+        "title": "Municipality & utility",
+        "description": "Values that only apply to your own town. Empty fields: no comparison with the default supply tariff, § 14a without an amount, water fees only from the latest bill, multiplier from the property tax notice.",
+        "data": {
+          "gemeinde": "Municipality",
+          "versorger": "Local utility",
+          "versorger_schreibweisen": "Spellings of the utility on bills",
+          "hebesatz": "Property tax multiplier B",
+          "grundversorgung_ap_ct": "Default supply: energy price gross",
+          "grundversorgung_gp_monat": "Default supply: standing charge gross",
+          "modul1_netto_jahr": "§ 14a module 1: grid fee flat rate net",
+          "preisstand": "Price date",
+          "wasser_tarif_ab": "Water fees valid from",
+          "wasser_m3_netto": "Drinking water net",
+          "wasser_grund_monat_netto": "Water standing charge net",
+          "schmutzwasser_m3": "Waste water",
+          "niederschlag_m2_jahr": "Rainwater per year"
+        },
+        "data_description": {
+          "gemeinde": "For texts, e.g. about property tax.",
+          "versorger": "Name under which bills of the local utility count, e.g. GW Sampletown.",
+          "versorger_schreibweisen": "Separated by comma or line break, e.g. Municipal Works Sampletown, GW Sampletown.",
+          "hebesatz": "Stated in the municipal property tax notice; empty = taken from the notice.",
+          "grundversorgung_ap_ct": "For comparison with your own contract; empty = no comparison.",
+          "grundversorgung_gp_monat": "Monthly standing charge of the default supply.",
+          "modul1_netto_jahr": "Flat reduction per the grid operator's price sheet; empty = hint without amount.",
+          "preisstand": "Month of the price sheets, e.g. 07/2026.",
+          "wasser_tarif_ab": "Date, e.g. 01.01.2024.",
+          "wasser_m3_netto": "Per the fee schedule, without 7 % VAT; newer bill values take precedence.",
+          "wasser_grund_monat_netto": "Without VAT.",
+          "schmutzwasser_m3": "Waste water fee per m³.",
+          "niederschlag_m2_jahr": "Fee per m² of sealed area."
         }
       },
       "quellen": {
@@ -90,6 +122,7 @@
         "title": "Settings",
         "menu_options": {
           "haushalt": "Household & plot",
+          "ort": "Municipality & utility",
           "quellen": "Sources",
           "energie": "Energy"
         }
@@ -102,7 +135,6 @@
           "wohnflaeche": "Living area",
           "grundstueck_m2": "Plot area",
           "bodenrichtwert": "Standard land value",
-          "hebesatz": "Property tax multiplier B",
           "versiegelte_flaeche": "Sealed area",
           "pool_m3": "Pool water per year",
           "garten_m3": "Garden water per year"
@@ -113,10 +145,43 @@
           "wohnflaeche": "Used for costs per m².",
           "grundstueck_m2": "Used by the property tax calculator.",
           "bodenrichtwert": "From BORIS-BW, as of 1 Jan 2022.",
-          "hebesatz": "Leave empty for the stored municipal value.",
           "versiegelte_flaeche": "For the rainwater fee; empty = from the bill.",
           "pool_m3": "Filling and topping up, for the garden meter saving.",
           "garten_m3": "Watering, irrigation."
+        }
+      },
+      "ort": {
+        "title": "Municipality & utility",
+        "description": "Values that only apply to your own town. Empty fields: no comparison with the default supply tariff, § 14a without an amount, water fees only from the latest bill, multiplier from the property tax notice.",
+        "data": {
+          "gemeinde": "Municipality",
+          "versorger": "Local utility",
+          "versorger_schreibweisen": "Spellings of the utility on bills",
+          "hebesatz": "Property tax multiplier B",
+          "grundversorgung_ap_ct": "Default supply: energy price gross",
+          "grundversorgung_gp_monat": "Default supply: standing charge gross",
+          "modul1_netto_jahr": "§ 14a module 1: grid fee flat rate net",
+          "preisstand": "Price date",
+          "wasser_tarif_ab": "Water fees valid from",
+          "wasser_m3_netto": "Drinking water net",
+          "wasser_grund_monat_netto": "Water standing charge net",
+          "schmutzwasser_m3": "Waste water",
+          "niederschlag_m2_jahr": "Rainwater per year"
+        },
+        "data_description": {
+          "gemeinde": "For texts, e.g. about property tax.",
+          "versorger": "Name under which bills of the local utility count, e.g. GW Sampletown.",
+          "versorger_schreibweisen": "Separated by comma or line break, e.g. Municipal Works Sampletown, GW Sampletown.",
+          "hebesatz": "Stated in the municipal property tax notice; empty = taken from the notice.",
+          "grundversorgung_ap_ct": "For comparison with your own contract; empty = no comparison.",
+          "grundversorgung_gp_monat": "Monthly standing charge of the default supply.",
+          "modul1_netto_jahr": "Flat reduction per the grid operator's price sheet; empty = hint without amount.",
+          "preisstand": "Month of the price sheets, e.g. 07/2026.",
+          "wasser_tarif_ab": "Date, e.g. 01.01.2024.",
+          "wasser_m3_netto": "Per the fee schedule, without 7 % VAT; newer bill values take precedence.",
+          "wasser_grund_monat_netto": "Without VAT.",
+          "schmutzwasser_m3": "Waste water fee per m³.",
+          "niederschlag_m2_jahr": "Fee per m² of sealed area."
         }
       },
       "quellen": {

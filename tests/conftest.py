@@ -72,14 +72,14 @@ Jahresabrechnung Wasser
 Abrechnungszeitraum vom 01.01.2023 bis 31.12.2023
 Zählernummer: 12345678
 Wasser 150 m³ 450,00 EUR
-Schmutzwasser 150 m³ 370,50 EUR
-Niederschlagswasser 120 m² 21,60 EUR
+Schmutzwasser 150 m³ 333,00 EUR
+Niederschlagswasser 120 m² 28,80 EUR
 150 m³ 2,80 EUR/ m³
 Verrechnungspreis 52,00 EUR/Jahr
-0,18 EUR/m²/Jahr
+0,24 EUR/m²/Jahr
 Neuer monatlicher Abschlagsbetrag 75,00
 Ihr Guthaben 12,34
-Gebühren der Gemeinde Musterdorf 842,10
+Gebühren der Gemeinde Musterdorf 811,80
 """
 
 EINSPEISUNG = """Stadtwerke Musterstadt
@@ -95,10 +95,10 @@ Neuer monatlicher Abschlagsbetrag -26,00
 
 GRUNDSTEUER = """Gemeinde Musterdorf
 Grundsteuerbescheid für das Kalenderjahr 2025
-Hebesatz: 250 %
-Steuermessbetrag 88,40 EUR
-Jahresbetrag Grundsteuer B 221,00 EUR
-Fälligkeiten: 15.02. 55,25
+Hebesatz: 380 %
+Steuermessbetrag 64,20 EUR
+Jahresbetrag Grundsteuer B 243,96 EUR
+Fälligkeiten: 15.02. 60,99
 """
 
 KFW = """KfW Zusage
@@ -113,10 +113,10 @@ Deine Finanzguru Vorschau
 Im Februar fällig
 Grundsteuer Gemeinde Musterdorf
 vierteljährlich am 15.2.
-- 55,25 €
+- 60,99 €
 Grundsteuer Gemeinde Musterdorf
 vierteljährlich am 15.2.
-- 12,10 €
+- 9,85 €
 Rundfunkbeitrag ARD ZDF?
 vierteljährlich am 15.2.
 - 55,08 €

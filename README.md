@@ -11,8 +11,9 @@ automatically from bills, contracts and notices in Paperless-ngx, Synology Drive
 combined with the meters of the energy dashboard. Includes an estate-planning checklist with an inheritance-tax
 calculator and a Paperless housekeeping report. German user interface. Not legal, tax or energy advice.*
 
-> Sachliche Übersicht mit Quellen – **keine Rechts-, Steuer- oder Energieberatung**. Richtwerte, Steuersätze und
-> Tarife stehen mit Stand und Quelle in `wissen.py`.
+> Sachliche Übersicht mit Quellen – **keine Rechts-, Steuer- oder Energieberatung**. Richtwerte und Steuersätze stehen
+> mit Stand und Quelle in `wissen.py`; was nur für den eigenen Ort gilt, kommt aus den Einstellungen
+> („Gemeinde & Versorger“).
 
 > **Start von Home Assistant (ab 1.21.2):** Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – so hält das
 > Einlesen den Start nicht auf. Ein paar Minuten danach ist alles aktuell.
@@ -99,8 +100,11 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
 1. Im Home-Assistant-Marketplace (HACS) dieses Repository als benutzerdefiniertes Repository (Integration) hinzufügen
    und herunterladen, Home Assistant neu starten.
 2. Einstellungen → Geräte & Dienste → Integration hinzufügen → **peBs Strom & Wasser**.
-3. Schritte: Haushalt (Personen, Kinder, Wohnfläche, Grundstück, Bodenrichtwert, Hebesatz, versiegelte Fläche,
-   Pool/Garten) → Quellen (Paperless-ngx, Synology Drive/WebDAV mit Ordnern – zusätzlich zu denen, die **peBs Ordnerstruktur**
+3. Schritte: Haushalt (Personen, Kinder, Wohnfläche, Grundstück, Bodenrichtwert, versiegelte Fläche,
+   Pool/Garten) → Gemeinde & Versorger (ab 1.29.0, alles freiwillig: Gemeinde, örtlicher Versorger mit seinen
+   Schreibweisen in Rechnungen, Hebesatz der Grundsteuer B, Grundversorgung zum Vergleich, Pauschale für § 14a Modul 1,
+   Preisstand, Wassergebühren mit Datum – leer: kein Vergleich mit der Grundversorgung, § 14a ohne Betrag,
+   Wassergebühren nur aus der letzten Abrechnung, Hebesatz aus dem Grundsteuerbescheid) → Quellen (Paperless-ngx, Synology Drive/WebDAV mit Ordnern – zusätzlich zu denen, die **peBs Ordnerstruktur**
    für Strom & Gas, Heizung & Energie, Nebenkosten, Kauf & Grundbuch sowie Recht & Vorsorge nennt –, IMAP-Postfach) → Energie (Zähler aus
    dem Energie-Dashboard oder eigene, Preis-Helfer, Börsenpreise).
 4. Karten auf einem Dashboard (werden automatisch geladen, keine Ressource nötig) – am besten je ein eigener Tab:

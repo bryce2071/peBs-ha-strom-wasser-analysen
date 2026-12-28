@@ -11,13 +11,17 @@ from .strom import abrechnungen, je_jahr, rollierend, segmente, zaehlerstaende
 from .wissen import WASSER
 
 
-def tarif_aktuell(rech: list[dict[str, Any]], versiegelt: float | None) -> dict[str, Any]:
-    """Gebühren brutto: Werte aus wissen.py (Stand der Satzung), neuere Rechnungswerte gehen vor."""
-    w = WASSER["tarif"]
-    t = {"ab": w["ab"], "wasser_m3": round(w["wasser_m3_netto"] * (1 + w["mwst"]), 4),
-         "grund_jahr": round(w["grund_monat_netto"] * 12 * (1 + w["mwst"]), 2), "schmutz_m3": w["schmutz_m3"],
-         "niederschlag_m2_jahr": w["niederschlag_m2_jahr"], "quelle": "satzung"}
-    neueste = next((r for r in reversed(rech) if r.get("bis") and r["bis"] >= w["ab"]), None)
+def tarif_aktuell(rech: list[dict[str, Any]], versiegelt: float | None, satzung: dict[str, Any] | None = None
+                  ) -> dict[str, Any]:
+    """Gebühren brutto: Werte aus den Einstellungen (ab 1.29.0), neuere Rechnungswerte gehen vor; fehlt beides,
+    bleibt der Teil leer (None)."""
+    w = satzung or {}
+    mwst = 1 + WASSER["mwst"]
+    t = {"ab": w.get("ab"), "wasser_m3": round(w["wasser_m3_netto"] * mwst, 4) if w.get("wasser_m3_netto") else None,
+         "grund_jahr": round(w["grund_monat_netto"] * 12 * mwst, 2) if w.get("grund_monat_netto") else None,
+         "schmutz_m3": w.get("schmutz_m3"), "niederschlag_m2_jahr": w.get("niederschlag_m2_jahr"),
+         "quelle": "einstellungen" if w else None}
+    neueste = next((r for r in reversed(rech) if r.get("bis") and (not w.get("ab") or r["bis"] >= w["ab"])), None)
     if neueste:
         if neueste.get("preis_m3_brutto"):
             t["wasser_m3"] = neueste["preis_m3_brutto"]
@@ -30,8 +34,9 @@ def tarif_aktuell(rech: list[dict[str, Any]], versiegelt: float | None) -> dict[
         t["quelle"] = "rechnung"
     flaeche = versiegelt or next((r.get("niederschlag_m2") for r in reversed(rech) if r.get("niederschlag_m2")), None)
     t["versiegelt_m2"] = flaeche
-    t["niederschlag_jahr"] = round((flaeche or 0) * t["niederschlag_m2_jahr"], 2) if flaeche else None
-    t["m3_alles"] = round(t["wasser_m3"] + t["schmutz_m3"], 4)
+    t["niederschlag_jahr"] = round(flaeche * t["niederschlag_m2_jahr"], 2) if flaeche and t["niederschlag_m2_jahr"] \
+        else None
+    t["m3_alles"] = round(t["wasser_m3"] + t["schmutz_m3"], 4) if t["wasser_m3"] and t["schmutz_m3"] else None
     return t
 
 
@@ -41,7 +46,7 @@ def auswerten(belege: list[dict[str, Any]], eingaben: dict[str, Any], opt: dict[
     rech = abrechnungen(belege, eingaben.get("abrechnungen") or [], "wasser")
     staende = zaehlerstaende(belege, eingaben.get("zaehler") or [], None, "m³", "wasser")
     personen = int(opt.get("personen") or 0) or None
-    tarif = tarif_aktuell(rech, float(opt.get("versiegelt") or 0) or None)
+    tarif = tarif_aktuell(rech, float(opt.get("versiegelt") or 0) or None, opt.get("wasser_tarif"))
     jahre: list[dict[str, Any]] = []
     for r in rech:
         if not r.get("m3"):
@@ -79,7 +84,7 @@ def auswerten(belege: list[dict[str, Any]], eingaben: dict[str, Any], opt: dict[
     letzte = [j["m3"] for j in jahre[-2:]]
     m3_jahr = (roll or {}).get("menge") or (round(sum(letzte) / len(letzte)) if letzte else None)
     prognose = None
-    if m3_jahr:
+    if m3_jahr and tarif["wasser_m3"] and tarif["schmutz_m3"] and tarif["grund_jahr"]:
         teile = {"trinkwasser": round(m3_jahr * tarif["wasser_m3"], 2),
                  "schmutzwasser": round(m3_jahr * tarif["schmutz_m3"], 2), "grundgebuehr": tarif["grund_jahr"],
                  "niederschlag": tarif.get("niederschlag_jahr") or 0}
@@ -105,7 +110,7 @@ def auswerten(belege: list[dict[str, Any]], eingaben: dict[str, Any], opt: dict[
                 luecken.append(j)
     absetzung = None
     garten = float(opt.get("pool") or 0) + float(opt.get("garten") or 0)
-    if garten > 0:
+    if garten > 0 and tarif["schmutz_m3"]:
         ersparnis = garten * tarif["schmutz_m3"]
         einmal = WASSER["absetzung"]["einbau_eur"]
         absetzung = {"m3": garten, "ersparnis_jahr": round(ersparnis, 2), "kosten_einmalig": einmal,

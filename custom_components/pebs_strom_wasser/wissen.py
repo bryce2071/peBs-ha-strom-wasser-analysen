@@ -41,9 +41,6 @@ Q: dict[str, tuple[str, str, str]] = {
     "bfh_bw": ("BFH, Urteile vom 22.04.2026, II R 26/24 und II R 27/24: LGrStG BW verfassungsgemäß",
                "https://www.lto.de/recht/nachrichten/n/bfh-iir2624-iir2724-grundsteuer-baden-wuerttember-rechtmaessig",
                "2026-05"),
-    "hebesaetze": ("IHK Karlsruhe: Hebesätze Gewerbesteuer und Grundsteuer 2026 (Landkreis Rastatt)",
-                   "https://www.ihk.de/karlsruhe/fachthemen/standort/zahlenundfakten/"
-                   "gewerbesteuer-realsteuerhebesaetze-2454236", "2026-05"),
     "grstg_28": ("§ 28 GrStG – Fälligkeit der Grundsteuer", "https://www.gesetze-im-internet.de/grstg_1973/__28.html",
                  "2026-12"),
     "boris": ("BORIS-BW – Bodenrichtwerte Baden-Württemberg", "https://www.gutachterausschuesse-bw.de/borisbw/",
@@ -99,16 +96,13 @@ def quelle(schluessel: str) -> dict[str, str]:
 # ---------------------------------------------------------------- Strom
 
 STROM = {
-    # Grundversorgung des örtlichen Versorgers als Rückfallebene (brutto)
-    "grundversorgung": {"name": "Grundversorgung GWS Sinzheim", "ap_ct": 36.95, "gp_monat": 15.01,
-                        "stand": "2026-07", "quelle": "eigene"},
+    # Grundversorgung des örtlichen Versorgers: seit 1.29.0 in den Einstellungen („Gemeinde & Versorger“)
     # Durchschnittlicher Haushaltsstrompreis (alle Bestandteile, brutto)
     "destatis_ct": {"wert": 37.97, "stand": "2026-H1", "quelle": "destatis_strom"},
     # Stromsteuer je kWh (netto) – Senkung für alle Verbraucher ab 2027
     "stromsteuer": {"bis_2026_ct": 2.05, "ab_2027_ct": 0.10, "ab": "2027-01-01", "befristet_bis": "2027-12-31",
                     "mwst": 0.19, "quelle": "stromsteuer_2027"},
-    # § 14a EnWG Modul 1: pauschale Netzentgeltreduzierung je Jahr (netto) beim örtlichen Netzbetreiber
-    "modul1_netto_jahr": {"wert": 143.95, "stand": "2026", "netzbetreiber": "GWS Sinzheim", "quelle": "bnetza_14a"},
+    # § 14a EnWG Modul 1: die Pauschale des örtlichen Netzbetreibers steht seit 1.29.0 in den Einstellungen
     # Rechnungsfristen
     "schlussrechnung_wochen": {"wert": 6, "quelle": "enwg_40c"},
     "guthaben_wochen": {"wert": 2, "quelle": "enwg_40c"},
@@ -119,13 +113,12 @@ STROM = {
 EEG = {"stufen": [{"bis_kwp": 10.0, "ct": 8.11}, {"bis_kwp": 40.0, "ct": 7.03}], "jahre": 20,
        "quelle": "eeg_saetze", "stand": "2024-02"}
 
-# ---------------------------------------------------------------- Wasser (Gebühren der Gemeinde, über GWS)
+# ---------------------------------------------------------------- Wasser
 
+# Die Gebühren der eigenen Gemeinde stehen seit 1.29.0 in den Einstellungen („Gemeinde & Versorger“);
+# neuere Werte aus der letzten Abrechnung gehen vor.
 WASSER = {
-    "tarif": {"ab": "2024-01-01", "wasser_m3_netto": 2.98, "mwst": 0.07, "grund_monat_netto": 4.10,
-              "schmutz_m3": 2.47, "niederschlag_m2_jahr": 0.18, "quelle": "eigene"},
-    "tarif_vorher": {"ab": "2023-01-01", "wasser_m3_netto": 2.50, "grund_jahr_netto": 69.24, "schmutz_m3": 1.95,
-                     "niederschlag_m2_jahr": 0.24, "quelle": "eigene"},
+    "mwst": 0.07,
     # Richtwert für den Pro-Kopf-Verbrauch in Deutschland (Liter je Person und Tag)
     "liter_person_tag": {"wert": 125, "quelle": "eigene"},
     # Absetzung nicht eingeleiteter Wassermengen (Garten, Pool) über einen geeichten Zwischenzähler
@@ -141,8 +134,7 @@ WASSER = {
 GRUNDSTEUER = {
     "messzahl_promille": 1.30,
     "wohnen_abschlag": 0.30,
-    "hebesatz_b": {"wert": 250, "gemeinde": "Sinzheim", "jahr": 2026, "quelle": "hebesaetze"},
-    "hebesatz_a": {"wert": 440, "gemeinde": "Sinzheim", "jahr": 2026, "quelle": "hebesaetze"},
+    # Hebesatz der Gemeinde: seit 1.29.0 aus den Einstellungen, sonst aus dem Grundsteuerbescheid
     "faellig": ["02-15", "05-15", "08-15", "11-15"],
     "gutachten_abweichung": 0.30,
     "quellen": ["fa_bw_grundsteuer", "lgrstg_bw", "bfh_bw", "grstg_28", "boris"],
@@ -156,9 +148,20 @@ GRUNDSTEUER_SCHRITTE = [
      "text": "Grundsteuerwert × 1,30 ‰. Für überwiegend zu Wohnzwecken genutzte Grundstücke 30 % weniger, also 0,91 ‰. "
              "Steht im Grundsteuermessbescheid."},
     {"titel": "3. Grundsteuer (Gemeinde)",
-     "text": "Messbetrag × Hebesatz der Gemeinde (Sinzheim 2026: 250 %). Steht im Grundsteuerbescheid der Gemeinde; "
+     "text": "Messbetrag × Hebesatz der Gemeinde. Steht im Grundsteuerbescheid der Gemeinde; "
              "fällig in vier Raten am 15.02., 15.05., 15.08. und 15.11."},
 ]
+
+
+def grundsteuer_schritte(gemeinde: str = "", hebesatz: float | None = None) -> list[dict[str, str]]:
+    """Die drei Schritte, im dritten mit Gemeinde und Hebesatz aus den Einstellungen (ab 1.29.0)."""
+    schritte = [dict(s) for s in GRUNDSTEUER_SCHRITTE]
+    if hebesatz:
+        wo = f"{gemeinde}: " if gemeinde else ""
+        zahl = f"{hebesatz:g}".replace(".", ",")
+        schritte[2]["text"] = schritte[2]["text"].replace(
+            "Hebesatz der Gemeinde.", f"Hebesatz der Gemeinde ({wo}{zahl} %).", 1)
+    return schritte
 
 GRUNDSTEUER_TIPPS = [
     "Grundsteuerwertbescheid und Messbescheid vom Finanzamt sowie den Grundsteuerbescheid der Gemeinde in Paperless "
@@ -323,7 +326,7 @@ STROM_TIPPS = [
 ABGABEN_TIPPS = GRUNDSTEUER_TIPPS
 
 
-def tabellen_fuer_karte() -> dict[str, Any]:
+def tabellen_fuer_karte(hebesatz: float | None = None) -> dict[str, Any]:
     """Zahlen, die die Karte für ihre Rechner braucht (Erbschaftsteuer, Grundsteuer)."""
     e = ERBSCHAFTSTEUER
     return {
@@ -332,5 +335,5 @@ def tabellen_fuer_karte() -> dict[str, Any]:
                             "stufen": [[g, list(s)] for g, s in e["stufen"]], "vermietet_ansatz": e["vermietet_ansatz"]},
         "grundsteuer": {"messzahl_promille": GRUNDSTEUER["messzahl_promille"],
                         "wohnen_abschlag": GRUNDSTEUER["wohnen_abschlag"],
-                        "hebesatz_b": GRUNDSTEUER["hebesatz_b"]["wert"]},
+                        "hebesatz_b": hebesatz},
     }

@@ -139,8 +139,10 @@ def ergebnis():
     ha = {"monate": monate, "stunden_bezug": stunden, "zaehler_strom": None, "quellen": {"bezug": ["sensor.bezug"]}}
     k = {"heute": HEUTE, "krypto": True, "versicherungen_haus": 1000.0, "preis_helfer": 0.30, "tz": UTC,
          "opt": {"personen": 4, "kinder": 2, "wohnflaeche": 150.0, "grundstueck": 600.0, "bodenrichtwert": 300.0,
-                 "hebesatz": 250.0, "versiegelt": 120.0, "pool": 0.0, "garten": 0.0, "dyn_aufschlag": 19.0,
-                 "dyn_grundpreis": 12.0}}
+                 "hebesatz": 380.0, "versiegelt": 120.0, "pool": 0.0, "garten": 0.0, "dyn_aufschlag": 19.0,
+                 "dyn_grundpreis": 12.0, "gemeinde": "Musterdorf", "versorger": "GWM Musterdorf",
+                 "grundversorgung": {"ap_ct": 40.0, "gp_monat": 12.0}, "modul1_netto_jahr": 120.0,
+                 "preisstand": "07/2026", "wasser_tarif": {"ab": "2024-01-01", "wasser_m3_netto": 2.62, "grund_monat_netto": 3.8, "schmutz_m3": 2.15, "niederschlag_m2_jahr": 0.27}}}
     return gesamt.berechnen(k, daten, ha, spot, "1.0.0", "2026-12-05T12:00:00")
 
 
@@ -177,7 +179,7 @@ def test_kennzahlen_passen_zusammen(ergebnis):
     assert kz["lieferant"] == "Octopus Energy" and kz["strompreis_ct"] == 33.5
     assert kz["strom_kosten_jahr"] == ergebnis["strom"]["prognose"]["kosten_jahr"]
     assert kz["wasser_kosten_jahr"] == ergebnis["wasser"]["prognose"]["kosten_jahr"]
-    assert kz["grundsteuer_jahr"] == ergebnis["abgaben"]["grundsteuer"]["summe_jahr"] == 269.4
+    assert kz["grundsteuer_jahr"] == ergebnis["abgaben"]["grundsteuer"]["summe_jahr"] == 283.36
     assert kz["hauskosten_monat"] == ergebnis["abgaben"]["hauskosten"]["summe_monat"]
     haus = {"strom", "energie", "wasser", "abgaben"}
     assert kz["hinweise_offen"] == sum(1 for h in ergebnis["hinweise"] if h["offen"] and h["bereich"] in haus)
@@ -213,5 +215,8 @@ def test_einspeisung_und_waermepumpe(ergebnis):
 def test_tabellen_fuer_die_rechner_der_karte(ergebnis):
     t = ergebnis["tabellen"]
     assert t["erbschaftsteuer"]["freibetraege"]["kind"] == 400_000
-    assert t["grundsteuer"]["messzahl_promille"] == 1.3 and t["grundsteuer"]["hebesatz_b"] == 250
+    assert t["grundsteuer"]["messzahl_promille"] == 1.3 and t["grundsteuer"]["hebesatz_b"] == 380
+    assert "(Musterdorf: 380 %)" in ergebnis["texte"]["grundsteuer_schritte"][2]["text"]
+    gv = ergebnis["strom"]["vergleich"]["grundversorgung"]
+    assert gv["name"] == "Grundversorgung GWM Musterdorf" and gv["stand"] == "07/2026"
     assert all(q["titel"] and (not q["url"] or q["url"].startswith("https://")) for q in ergebnis["quellen"].values())

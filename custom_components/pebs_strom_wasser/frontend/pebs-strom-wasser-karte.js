@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.28.3";
+const VERSION = "1.29.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -2981,6 +2981,7 @@ class PebsStromWasserKarte extends HTMLElement {
       "<b>Im peBs Assistenten sichtbar (neu in 1.23):</b> Klappst du dort ein Dokument auf, steht unter „Verarbeitet und weitergeleitet an“, in welchem Bereich es hier zählt – z. B. Strom · Rechnung, Wasser &amp; Abwasser oder Abgaben · Grundsteuer, bei Testament und Vollmachten Erbe &amp; Vorsorge. „Öffnen“ springt in den Reiter.",
       "<b>Nach einem Neustart (neu in 1.21.2):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
       "<b>Verbindung getrennt (neu in 1.28.2):</b> Bricht die Verbindung zur NAS oder zu Paperless ab, wird es gleich noch zweimal versucht. Klappt es auch dann nicht, holt die Integration zehn Minuten später von selbst alles noch einmal, höchstens dreimal.",
+      "<b>Gemeinde &amp; Versorger (neu in 1.29):</b> Was nur für den eigenen Ort gilt – Gemeinde, örtlicher Versorger mit seinen Schreibweisen in Rechnungen, Hebesatz der Grundsteuer, Grundversorgung zum Vergleich, die Pauschale für § 14a Modul 1 und die Wassergebühren – steht nicht mehr fest in der Integration, sondern unter Einstellungen › Geräte &amp; Dienste › peBs Strom &amp; Wasser › Konfigurieren › „Gemeinde &amp; Versorger“. Leere Felder: kein Vergleich mit der Grundversorgung, § 14a ohne Betrag, Wassergebühren nur aus der letzten Abrechnung, Hebesatz aus dem Grundsteuerbescheid.",
       "<b>Sachliche Übersicht mit Quellen</b> – keine Rechts-, Steuer- oder Energieberatung. Richtwerte, Tarife und Steuersätze stehen mit Stand und Quelle in der Integration.",
       "Die Zahlen kommen von selbst aus Rechnungen, Verträgen und Bescheiden in Paperless-ngx, Synology Drive und dem Mailpostfach, dazu die Zähler aus dem Energie-Dashboard und – falls vorhanden – der neueste Finanzguru-Export („laut Konto“). „Aktualisieren“ holt Dokumente, Mails und Preise sofort.",
       "Zählerstände aus Home Assistant zählen im Bereich Strom nur als Differenz seit der letzten Ablesung – welchen Zähler Home Assistant misst, spielt also keine Rolle. In den Zähler-Bereichen (1.8.0, 2.8.0, Wasserzähler) gilt der Stand des Sensors selbst, wenn er mit deinen Ablesungen übereinstimmt.",
@@ -3019,6 +3020,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "Verträge mit Lieferant, Tarif, Arbeits- und Grundpreis, Bonus, Preisgarantie, Kündigungsfrist und letztem Kündigungstag; Lieferanten im Zeitverlauf und Preisstufen aus den Rechnungen.",
         "Verbrauch und Kosten je Kalenderjahr: Rechnungen werden nach Verbrauch aufgeteilt, Lücken mit dem Preis des jeweiligen Tages geschätzt. Dazu Prognose, <b>Abschlag-Check</b> und die erwartete Schlussrechnung des alten Lieferanten.",
         "„Fest oder dynamisch?“ rechnet deinen Stundenverbrauch mit Börsenpreisen nach; „Angebot prüfen“ vergleicht ein Angebot mit dem jetzigen Tarif.",
+        "Grundversorgung zum Vergleich und die Pauschale für § 14a Modul 1 kommen seit 1.29 aus den Einstellungen („Gemeinde &amp; Versorger“) – leer bleibt der Vergleich weg.",
         "Zählerstand und Tarif lassen sich unten von Hand eintragen oder korrigieren.",
         "<b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> unter dem aktuellen Vertrag, der Prognose (mit Abschlag-Check), jeder Schlussrechnung, „Fest oder dynamisch?“ und jedem Hinweis – z. B. „Lohnt sich ein Wechsel?“ an Claude.",
       ],
@@ -3032,6 +3034,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Abgeschlossene (erledigt, nichts zu tun, nein, ignoriert) und zurückgestellte zählen nicht mit.",
         "Abrechnungen, Verbrauch je Person und Tag, Preis je m³ und wofür die Rechnung bezahlt wird: Trinkwasser, Schmutzwasser, Grundgebühr, Niederschlagswasser.",
         "Abschlag-Check, Kosten laut Konto und ein Rechner, ob sich ein Gartenwasserzähler lohnt.",
+        "Gebühren je m³, Grundgebühr und Niederschlagswasser: aus der letzten Abrechnung, sonst seit 1.29 aus den Einstellungen („Gemeinde &amp; Versorger“).",
         "Fehlende Abrechnungen nachtragen und den Wasserzähler ablesen geht unten von Hand.",
         "Unter jedem Hinweis: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>.",
       ],
@@ -3063,6 +3066,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "<b>Zahlen (neu in 1.22):</b> Die orange Zahl am Reiter sagt, wie viele Hinweise hier offen sind. Darunter steht die Aufteilung nach Wichtig, Prüfen, Tipp und Info – antippen springt zum farbigen Bereich mit genau diesen Hinweisen. Abgeschlossene (erledigt, nichts zu tun, nein, ignoriert) und zurückgestellte zählen nicht mit.",
         "Grundsteuer je Objekt mit Raten und Fälligkeiten – die echten Abbuchungen laut Konto gehen vor der Vorschau-Mail. Ein Objekt lässt sich eintragen, umbenennen oder einer Abbuchung zuordnen.",
         "Erklärung und Rechner für das baden-württembergische Modell, dazu Abfall, Rundfunkbeitrag und Abbuchungen rund ums Haus.",
+        "Hebesatz: seit 1.29 aus den Einstellungen („Gemeinde &amp; Versorger“), sonst aus dem neuesten Grundsteuerbescheid.",
         "<b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> unter jeder Grundsteuer (je Objekt) und jedem Hinweis.",
       ],
       vorsorge: [
@@ -3240,9 +3244,10 @@ class PebsStromWasserKarte extends HTMLElement {
         ${jetzt !== null ? `<tr><th>Aktueller Tarif ohne Bonus</th><td class="zahl">${eur0(jetzt)} <span class="${jahr < jetzt ? "runter" : "rauf"}">(${jahr < jetzt ? "–" : "+"}${eur0(Math.abs(jahr - jetzt))})</span></td></tr>` : ""}
         ${gvJahr !== null ? `<tr><th>${esc(gv.name)}</th><td class="zahl">${eur0(gvJahr)}</td></tr>` : ""}</table>`;
     } else if (art === "grundsteuer") {
-      const t = this._d.tabellen?.grundsteuer || { messzahl_promille: 1.3, wohnen_abschlag: 0.3, hebesatz_b: 250 };
+      const t = this._d.tabellen?.grundsteuer || { messzahl_promille: 1.3, wohnen_abschlag: 0.3, hebesatz_b: null };
       const wohnen = f.querySelector('[name="wohnen"]')?.checked;
       if (!z("flaeche") || !z("brw")) { aus.innerHTML = `<div class="klein">Grundstücksfläche und Bodenrichtwert eintragen.</div>`; return; }
+      if (!z("hebesatz") && !t.hebesatz_b) { aus.innerHTML = `<div class="klein">Hebesatz eintragen – er steht im Grundsteuerbescheid der Gemeinde.</div>`; return; }
       const wert = z("flaeche") * z("brw");
       const mz = t.messzahl_promille / 1000 * (wohnen ? 1 - t.wohnen_abschlag : 1);
       const mess = wert * mz; const steuer = mess * (z("hebesatz") || t.hebesatz_b) / 100;
@@ -3792,7 +3797,7 @@ class PebsStromWasserKarte extends HTMLElement {
           ${p.kosten_jahr1 ? `<tr><th>1. Jahr mit Bonus</th><td>${eur0(p.kosten_jahr1)} (${ct(p.ct_effektiv_jahr1)}/kWh effektiv)</td></tr>` : ""}
           <tr><th>Effektiv je kWh</th><td>${ct(p.ct_effektiv)}</td></tr>
           ${p.steuer2027 ? `<tr><th>Ab 01.01.2027</th><td>Arbeitspreis ≈ ${ct(p.steuer2027.ap_neu_ct)} (Stromsteuer), spart ≈ ${eur0(p.steuer2027.ersparnis_jahr)}/Jahr</td></tr>` : ""}
-          ${s.vergleich?.grundversorgung ? `<tr><th>Zum Vergleich</th><td>${esc(s.vergleich.grundversorgung.name)}: ${eur0(s.vergleich.grundversorgung.kosten_jahr)} <small>(Stand ${esc(s.vergleich.grundversorgung.stand)})</small></td></tr>` : ""}
+          ${s.vergleich?.grundversorgung ? `<tr><th>Zum Vergleich</th><td>${esc(s.vergleich.grundversorgung.name)}: ${eur0(s.vergleich.grundversorgung.kosten_jahr)} ${s.vergleich.grundversorgung.stand ? ` <small>(Stand ${esc(s.vergleich.grundversorgung.stand)})</small>` : ""}</td></tr>` : ""}
         </table>
         ${ab ? `<h4>Abschlag-Check</h4>${this._balkenH([{ name: "Abschläge im Jahr", wert: ab.jahr, farbe: this._f("strom") }, { name: "Erwartete Kosten", wert: ab.soll_jahr, farbe: this._f("einspeisung") }].concat(ab.empfehlung_jahr ? [{ name: "Empfehlung Versorger", wert: ab.empfehlung_jahr, farbe: STATUS_FARBE.hoch }] : []), { breiteName: 150, halb: true })}<div class="klein">${{ passt: "Der Abschlag passt.", zu_hoch: `Etwa ${eur0(ab.differenz_jahr)} im Jahr zu viel – kommt mit der Jahresrechnung zurück.`, zu_niedrig: `Etwa ${eur0(-ab.differenz_jahr)} Nachzahlung zu erwarten.` }[ab.bewertung]}${ab.bonus_separat ? ` Der Bonus (${eur0(ab.bonus_separat.betrag)}) wird separat ausgezahlt.` : ""}</div>` : ""}${this._bereichWg("strom:prognose", "Strom: Prognose für ein Jahr")}</div></div>`;
     } else teil += `<div class="leer klein">Kein laufender Vertrag erkannt – Vertragsbestätigung in Paperless ablegen oder unten von Hand eintragen.</div>`;
@@ -3964,7 +3969,7 @@ class PebsStromWasserKarte extends HTMLElement {
       teil += `<h3>Wofür die Wasserrechnung bezahlt wird</h3>${this._balkenH([
         { name: "Trinkwasser", wert: teile.trinkwasser, farbe: this._f("wasser") }, { name: "Schmutzwasser", wert: teile.schmutzwasser, farbe: this._f("gas") },
         { name: "Grundgebühr Zähler", wert: teile.grundgebuehr, farbe: this._f("steuer") }, { name: "Niederschlagswasser", wert: teile.niederschlag, farbe: this._f("strom") },
-      ].filter((x) => x.wert))}<div class="klein">Niederschlagswasser: ${t.versiegelt_m2 ? `${fmtZahl(t.versiegelt_m2, 0)} m² versiegelte Fläche × ${eur(t.niederschlag_m2_jahr)}` : "Fläche unbekannt"}. Gebühren ${t.quelle === "rechnung" ? "aus der letzten Abrechnung" : `laut Satzung ab ${datum(t.ab)}`}.</div>`;
+      ].filter((x) => x.wert))}<div class="klein">Niederschlagswasser: ${t.versiegelt_m2 ? `${fmtZahl(t.versiegelt_m2, 0)} m² versiegelte Fläche × ${eur(t.niederschlag_m2_jahr)}` : "Fläche unbekannt"}. Gebühren ${t.quelle === "rechnung" ? "aus der letzten Abrechnung" : t.quelle === "einstellungen" ? `laut Einstellungen${t.ab ? ` ab ${datum(t.ab)}` : ""}` : "unbekannt – in den Einstellungen unter „Gemeinde &amp; Versorger“ eintragen"}.</div>`;
     }
     teil += this._hinweise("wasser");
     const js = w.jahre || [];
@@ -4165,7 +4170,7 @@ class PebsStromWasserKarte extends HTMLElement {
 
   _tab_abgaben() {
     const d = this._d; const a = d.abgaben || {}; const g = a.grundsteuer || {};
-    let teil = `<section class="kacheln">${this._kachel("Grundsteuer im Jahr", eur0(g.summe_jahr), `${(g.objekte || []).length} Objekt(e) · Hebesatz ${fmtZahl(g.hebesatz || 0, 0)} %`, "mdi:home-city")}
+    let teil = `<section class="kacheln">${this._kachel("Grundsteuer im Jahr", eur0(g.summe_jahr), `${(g.objekte || []).length} Objekt(e) · ${g.hebesatz ? `Hebesatz ${fmtZahl(g.hebesatz, 0)} %` : "Hebesatz unbekannt"}`, "mdi:home-city")}
       ${(g.faelligkeiten || [])[0]?.betrag ? this._kachel("Nächste Rate", datum(g.faelligkeiten[0].datum), eur(g.faelligkeiten[0].betrag), "mdi:calendar") : ""}
       ${a.abfall?.jahr ? this._kachel("Abfall", eur0(a.abfall.jahr), "im Jahr", "mdi:trash-can-outline") : ""}
       ${a.rundfunk ? this._kachel("Rundfunkbeitrag", eur0(a.rundfunk.jahr), `${eur(a.rundfunk.betrag)} ${esc(a.rundfunk.rhythmus)}`, "mdi:radio") : ""}</section>`;
@@ -4190,11 +4195,11 @@ class PebsStromWasserKarte extends HTMLElement {
     teil += `<h3>Grundsteuer-Rechner</h3><form class="formular" data-rechner="grundsteuer">
         <label>Grundstücksfläche (m²)<input name="flaeche" inputmode="decimal" value="${r.flaeche ? fmtZahl(r.flaeche, 0) : ""}"></label>
         <label>Bodenrichtwert (€/m²)<input name="brw" inputmode="decimal" value="${r.bodenrichtwert ? fmtZahl(r.bodenrichtwert, 2) : ""}"></label>
-        <label>Hebesatz (%)<input name="hebesatz" inputmode="decimal" value="${fmtZahl(g.hebesatz || 250, 0)}"></label>
+        <label>Hebesatz (%)<input name="hebesatz" inputmode="decimal" value="${g.hebesatz ? fmtZahl(g.hebesatz, 0) : ""}"></label>
         <label class="zeile"><input type="checkbox" name="wohnen" checked> überwiegend Wohnen (−30 %)</label><div class="ergebnis"></div></form>
       <div class="klein">Bodenrichtwert zum 01.01.2022 aus <a href="${esc(d.quellen?.boris?.url || "")}" target="_blank" rel="noopener">BORIS-BW</a>.</div>
       <h3>Darauf achten</h3><ul class="tipps">${(d.texte?.grundsteuer_tipps || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
-      ${this._quellen(["fa_bw_grundsteuer", "bfh_bw", "hebesaetze", "grstg_28"].map((q) => d.quellen?.[q]).filter(Boolean))}`;
+      ${this._quellen(["fa_bw_grundsteuer", "bfh_bw", "grstg_28"].map((q) => d.quellen?.[q]).filter(Boolean))}`;
     const fg = (a.finanzguru || []).filter((p) => !p.veraltet && p.haus);
     if (fg.length) teil += `<h3>Abbuchungen rund ums Haus (Finanzguru)</h3>${this._tabelle(["Posten", "Rhythmus", "fällig", "Betrag", "im Jahr"], fg.map((p) => [esc(p.name), esc(p.rhythmus), esc(p.tag), eur(p.betrag), eur0(p.jahr)]))}<div class="klein">${a.finanzguru_quelle === "export" ? `Aus dem Finanzguru-Export vom ${datum(fg[0]?.gesehen)} – die zuletzt abgebuchten Beträge.` : `Aus den monatlichen Vorschau-Mails von Finanzguru (zuletzt ${datum(fg[0]?.gesehen)}).`}</div>`;
     const abf = a.abfall?.jahre || [];

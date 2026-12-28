@@ -615,7 +615,7 @@ def preisverlauf(vs: list[dict[str, Any]], rech: list[dict[str, Any]], heute_iso
 # ---------------------------------------------------------------- Gesamtauswertung
 
 def auswerten(belege: list[dict[str, Any]], eingaben: dict[str, Any], ha: dict[str, Any], heute_iso: str,
-              tz: dt.tzinfo | None = None) -> dict[str, Any]:
+              tz: dt.tzinfo | None = None, grundversorgung: dict[str, Any] | None = None) -> dict[str, Any]:
     heute = d(heute_iso)
     hand_abr = eingaben.get("abrechnungen") or []
     rech = abrechnungen(belege, hand_abr, "strom")
@@ -645,13 +645,15 @@ def auswerten(belege: list[dict[str, Any]], eingaben: dict[str, Any], ha: dict[s
         if j.get("kosten") and j["menge"]:
             j["ct_effektiv"] = round(j["kosten"] / j["menge"] * 100, 2)
     preise = preisverlauf(vs, rech, heute_iso)
-    gv = STROM["grundversorgung"]
+    gv = grundversorgung if grundversorgung and grundversorgung.get("ap_ct") else None  # ab 1.29.0: Einstellungen
     vergleich = None
     if kwh_jahr:
         vergleich = {"kwh_jahr": round(kwh_jahr),
-                     "grundversorgung": {"name": gv["name"], "ap_ct": gv["ap_ct"], "gp_monat": gv["gp_monat"],
-                                         "kosten_jahr": round(kwh_jahr * gv["ap_ct"] / 100 + gv["gp_monat"] * 12, 2),
-                                         "stand": gv["stand"]},
+                     "grundversorgung": {"name": gv.get("name") or "Grundversorgung", "ap_ct": gv["ap_ct"],
+                                         "gp_monat": gv.get("gp_monat") or 0.0,
+                                         "kosten_jahr": round(kwh_jahr * gv["ap_ct"] / 100
+                                                              + (gv.get("gp_monat") or 0.0) * 12, 2),
+                                         "stand": gv.get("stand") or ""} if gv else None,
                      "destatis_ct": STROM["destatis_ct"]["wert"]}
     paragraph14a = next((b["paragraph14a"] for b in belege if b.get("paragraph14a")), None)
     return {

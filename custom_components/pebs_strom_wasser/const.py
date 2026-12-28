@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_strom_wasser"
 NAME = "peBs Strom & Wasser"
-VERSION = "1.28.3"
+VERSION = "1.29.0"
 REPO = "https://github.com/bryce2071/peBs-strom-wasser-kostentracking"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -30,6 +30,19 @@ CONF_HEBESATZ = "hebesatz"
 CONF_VERSIEGELT = "versiegelte_flaeche"
 CONF_POOL = "pool_m3"
 CONF_GARTEN = "garten_m3"
+# Einstellungen – Gemeinde & Versorger (ab 1.29.0; vorher fest in wissen.py)
+CONF_GEMEINDE = "gemeinde"
+CONF_VERSORGER = "versorger"
+CONF_VERSORGER_NAMEN = "versorger_schreibweisen"
+CONF_GV_AP = "grundversorgung_ap_ct"
+CONF_GV_GP = "grundversorgung_gp_monat"
+CONF_MODUL1 = "modul1_netto_jahr"
+CONF_PREISSTAND = "preisstand"
+CONF_WASSER_AB = "wasser_tarif_ab"
+CONF_WASSER_M3 = "wasser_m3_netto"
+CONF_WASSER_GRUND = "wasser_grund_monat_netto"
+CONF_SCHMUTZ = "schmutzwasser_m3"
+CONF_NIEDERSCHLAG = "niederschlag_m2_jahr"
 # Einstellungen – Quellen
 CONF_PAPERLESS = "paperless_eintrag"
 CONF_PAPERLESS_SUCHE = "paperless_suche"
@@ -71,6 +84,18 @@ STANDARD = {
     CONF_VERSIEGELT: 0,
     CONF_POOL: 0,
     CONF_GARTEN: 0,
+    CONF_GEMEINDE: "",
+    CONF_VERSORGER: "",
+    CONF_VERSORGER_NAMEN: "",
+    CONF_GV_AP: 0,
+    CONF_GV_GP: 0,
+    CONF_MODUL1: 0,
+    CONF_PREISSTAND: "",
+    CONF_WASSER_AB: "",
+    CONF_WASSER_M3: 0,
+    CONF_WASSER_GRUND: 0,
+    CONF_SCHMUTZ: 0,
+    CONF_NIEDERSCHLAG: 0,
     CONF_PAPERLESS: "",
     CONF_PAPERLESS_SUCHE: PAPERLESS_SUCHE,
     CONF_WEBDAV: "",

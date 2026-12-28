@@ -25,7 +25,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from . import finanzguru, ordnung
+from . import auslesen, finanzguru, ordnung
 from .const import (
     DRIVE_ENDUNGEN,
     DRIVE_MAX_DATEIEN,
@@ -109,7 +109,7 @@ async def _alle(session: Any, zugang: dict[str, Any], pfad: str, params: dict[st
 # Titel, Korrespondent oder Dokumenttyp, die zu Strom, Wasser, Abgaben oder Vorsorge passen (ergänzt die Suche)
 META_MUSTER = re.compile(
     r"strom|wasser|einspeis|grundsteuer|abfall|m[üu]ll|erdgas|\bgas\b|z[äa]hler|abschlag|gemeindewerke|stadtwerke|"
-    r"\bgws\b|gw-|enercity|gr[üu]nwelt|gr[üu]{2,}n|m[üu]nch energie|badenova|extrastrom|tibber|ostrom|vattenfall|"
+    r"enercity|gr[üu]nwelt|gr[üu]{2,}n|m[üu]nch energie|badenova|extrastrom|tibber|ostrom|vattenfall|"
     r"\bpv\b|photovoltaik|w[äa]rmepumpe|14a|kfw|testament|erbvertrag|vorsorge|patientenverf|betreuungsverf|"
     r"sorgerecht|organspende|erbschein|nachlass|\berbe\b|finanzguru",
     re.IGNORECASE)
@@ -146,8 +146,10 @@ async def paperless_liste(hass: HomeAssistant, zugang: dict[str, Any], suche: st
     for x in await _alle(session, zugang, "documents", {"ordering": "-modified", "fields": _FELDER},
                          PAPERLESS_MAX * 4):
         d = eintrag(x)
-        if d["id"] not in gefunden and META_MUSTER.search(" ".join(str(d.get(k) or "") for k in
-                                                                   ("titel", "korrespondent", "typ"))):
+        text = " ".join(str(d.get(k) or "") for k in ("titel", "korrespondent", "typ"))
+        # ab 1.29.0: der örtliche Versorger kommt aus den Einstellungen („Gemeinde & Versorger“)
+        if d["id"] not in gefunden and (META_MUSTER.search(text) or any(
+                re.search(m, text.lower()) for m, _ in auslesen.ORTSVERSORGER)):
             gefunden[d["id"]] = d
     return sorted(gefunden.values(), key=lambda d: d["geaendert"], reverse=True)[:PAPERLESS_MAX]
 

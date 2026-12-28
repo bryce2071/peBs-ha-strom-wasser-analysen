@@ -20,7 +20,10 @@
 ## Datenschutz
 
 - Das Repo ist öffentlich: keine echten Vertrags-, Kunden- oder Zählernummern, Beträge, Verbräuche, Namen, Adressen oder Dokumenttexte in Code, Tests oder Commits. Tests nutzen erfundene Beispiele (Musterstadt, Musterdorf).
-- Öffentliche Tarife und Sätze (Grundversorgung, Wassergebühren, Hebesatz, Steuerwerte) gehören mit Quelle und Stand in `wissen.py`.
+- Bundesweit gültige Sätze und Steuerwerte gehören mit Quelle und Stand in `wissen.py`. Was nur für den eigenen Ort gilt
+  (Gemeinde, örtlicher Versorger und seine Schreibweisen, Grundversorgung, § 14a-Pauschale, Wassergebühren, Hebesatz),
+  steht seit 1.29.0 in den Einstellungen „Gemeinde & Versorger“ – nie wieder fest in den Code oder in Kommentare,
+  auch nicht als Beispiel (siehe „Gemeinde & Versorger in den Einstellungen (ab 1.29.0)“).
 - Die Integration liest nur (Paperless, WebDAV, IMAP mit `readonly`/`BODY.PEEK`) und speichert keine Zugangsdaten.
   Einzige Ausnahme (ab 1.12.0, vom Nutzer so gewollt): `quellen.paperless_zusammenfuehren` – Knopf „Zusammenführen“ der
   Paperless-Ordnung bzw. Dienst `paperless_zusammenfuehren`, nur für Administratoren. Ab 1.12.3 läuft es über
@@ -147,7 +150,8 @@ Entschieden beim ersten Lauf mit echten Daten – nicht zurückdrehen, ohne den 
   nur mit ASCII-Begriffen – Umlaute brechen die Suche ab; PDF-Anhänge sind eigene Belege `mail:<uid>:<kennung>`),
   Energie-Dashboard plus Langzeitstatistik (Monate 36, Stunden 370 Tage), Börsenpreise von Energy-Charts (DE-LU).
   Gespeichert werden die ausgelesenen Fakten, nicht die Texte.
-- Einrichtung (`config_flow.py`): Haushalt → Quellen → Energie, Optionen als Menü mit denselben Teilen. Einen
+- Einrichtung (`config_flow.py`): Haushalt → Gemeinde & Versorger (ab 1.29.0) → Quellen → Energie, Optionen als Menü
+  mit denselben Teilen. Einen
   `NumberSelector` nie mit `unit_of_measurement=None` bauen: Der Selektor lehnt das mit `vol.Invalid` ab, die
   Einrichtung startet dann gar nicht (HTTP 400, kein Logeintrag) – behoben in 1.0.1, Einheit nur setzen, wenn es eine gibt.
 - Die erste Auswertung läuft als Hintergrundaufgabe (`entry.async_create_background_task`, ab 1.0.2); wartet
@@ -426,6 +430,34 @@ Entschieden beim ersten Lauf mit echten Daten – nicht zurückdrehen, ohne den 
   ersetzt nur den Hinweis; `angelegt(k)`: Liste aus Familienaufgaben vor dem Speicher des Geräts, erledigt → „· erledigt“,
   gelöscht → kein Hinweis. Gleich in allen peBs-Karten mit diesem Baustein – beim Übernehmen in neue Karten mitnehmen.
   Beschreibung samt Abgleich für Karten mit älterem Baustein: CLAUDE.md im Repo peBs-ha_familytasks.
+
+## Gemeinde & Versorger in den Einstellungen (ab 1.29.0)
+
+Bis 1.28.3 standen Grundversorgung, § 14a-Pauschale, Wassergebühren und Hebesatz des Wohnorts samt Versorgername fest
+in `wissen.py` und `auslesen.py`. Weil das Repo öffentlich ist (keine Daten, die den Wohnort verraten), kommen sie seit
+1.29.0 aus dem Options-Schritt `ort` („Gemeinde & Versorger“, im Menü nach „Haushalt & Grundstück“; bei der
+Einrichtung nach „Haushalt“). Alle Felder sind freiwillig, leer = nicht bekannt.
+
+- Schlüssel (`const.py`): `gemeinde`, `versorger`, `versorger_schreibweisen` (Komma/Zeile), `hebesatz` (vorher im
+  Schritt Haushalt, Schlüssel unverändert), `grundversorgung_ap_ct` und `grundversorgung_gp_monat` (brutto),
+  `modul1_netto_jahr`, `preisstand` (Text, gilt für Grundversorgung und § 14a), `wasser_tarif_ab` (Datum als Text,
+  TT.MM.JJJJ oder JJJJ-MM-TT), `wasser_m3_netto`, `wasser_grund_monat_netto`, `schmutzwasser_m3`,
+  `niederschlag_m2_jahr`.
+- `koordinator._ort()` legt sie in `opt` ab (`gemeinde`, `versorger`, `grundversorgung` nur mit Arbeitspreis,
+  `modul1_netto_jahr`, `preisstand`, `wasser_tarif` nur mit mindestens einem Betrag) und ruft beim Start
+  `auslesen.ortsversorger(name, schreibweisen)` auf.
+- `auslesen.ORTSVERSORGER`: geht den allgemeinen Lieferanten-Mustern vor; Leerzeichen und Bindestriche gelten gleich;
+  ohne Schreibweisen zählt der Name selbst. Allgemein erkannt werden „Stadtwerke …“ und „Gemeindewerke …“.
+  `quellen.paperless_liste` nimmt Paperless-Dokumente des örtlichen Versorgers über dieselben Muster mit.
+  Das Belegdatum liest „Ort, den TT.MM.JJJJ“ für jeden Ort.
+- Leer: kein Vergleich mit der Grundversorgung (`strom.vergleich.grundversorgung` = None), Hinweis zu § 14a ohne
+  Betrag (mit Bitte, ihn einzutragen), Wassergebühren nur aus der letzten Abrechnung (`wasser.tarif.quelle` =
+  „rechnung“, sonst None; ohne Trinkwasser, Abwasser und Grundgebühr keine Prognose, ohne Abwassergebühr keine
+  Absetzung), Hebesatz aus dem neuesten Grundsteuerbescheid (sonst None: Rechner nur mit Fläche und Bodenrichtwert
+  vorbelegt, Karte schreibt „Hebesatz unbekannt“).
+- Texte: `wissen.grundsteuer_schritte(gemeinde, hebesatz)` und `wissen.tabellen_fuer_karte(hebesatz)`.
+- Der Nutzer hat seine Werte am 28.12.2026 in Home Assistant eingetragen (nicht im Repo). Tests nutzen erfundene
+  Werte (GWM Musterdorf, Hebesatz 380 %, Wassergebühren 2,62/3,80/2,15/0,27).
 
 ## Veröffentlichung: Lizenz, Haftungsausschluss, keine echten Daten
 

@@ -17,11 +17,16 @@ from .const import (
     CONF_DYN_GRUNDPREIS,
     CONF_EINSPEISUNG,
     CONF_GARTEN,
+    CONF_GEMEINDE,
     CONF_GRUNDSTUECK,
+    CONF_GV_AP,
+    CONF_GV_GP,
     CONF_HEBESATZ,
     CONF_IMAP,
     CONF_INTERVALL,
     CONF_KINDER,
+    CONF_MODUL1,
+    CONF_NIEDERSCHLAG,
     CONF_ORDNUNG,
     CONF_PAPERLESS,
     CONF_PAPERLESS_SUCHE,
@@ -29,10 +34,17 @@ from .const import (
     CONF_POOL,
     CONF_PREIS_HELFER,
     CONF_PREIS_SYNC,
+    CONF_PREISSTAND,
     CONF_PV,
+    CONF_SCHMUTZ,
     CONF_SPOT,
     CONF_VERSIEGELT,
+    CONF_VERSORGER,
+    CONF_VERSORGER_NAMEN,
     CONF_WALLBOX,
+    CONF_WASSER_AB,
+    CONF_WASSER_GRUND,
+    CONF_WASSER_M3,
     CONF_WEBDAV,
     CONF_WOHNFLAECHE,
     CONF_WP_STROM,
@@ -46,24 +58,31 @@ from .const import (
     WEBDAV_DOMAIN,
 )
 
-HAUSHALT = (CONF_PERSONEN, CONF_KINDER, CONF_WOHNFLAECHE, CONF_GRUNDSTUECK, CONF_BODENRICHTWERT, CONF_HEBESATZ,
-            CONF_VERSIEGELT, CONF_POOL, CONF_GARTEN)
+HAUSHALT = (CONF_PERSONEN, CONF_KINDER, CONF_WOHNFLAECHE, CONF_GRUNDSTUECK, CONF_BODENRICHTWERT, CONF_VERSIEGELT,
+            CONF_POOL, CONF_GARTEN)
+# ab 1.29.0: alles, was nur für den eigenen Ort gilt (vorher fest in wissen.py)
+ORT = (CONF_GEMEINDE, CONF_VERSORGER, CONF_VERSORGER_NAMEN, CONF_HEBESATZ, CONF_GV_AP, CONF_GV_GP, CONF_MODUL1,
+       CONF_PREISSTAND, CONF_WASSER_AB, CONF_WASSER_M3, CONF_WASSER_GRUND, CONF_SCHMUTZ, CONF_NIEDERSCHLAG)
 QUELLEN = (CONF_PAPERLESS, CONF_PAPERLESS_SUCHE, CONF_WEBDAV, CONF_DRIVE_ORDNER, CONF_IMAP, CONF_INTERVALL,
            CONF_ORDNUNG)
 ENERGIE = (CONF_BEZUG, CONF_EINSPEISUNG, CONF_PV, CONF_WP_STROM, CONF_WP_WAERME, CONF_WALLBOX, CONF_PREIS_HELFER,
            CONF_PREIS_SYNC, CONF_SPOT, CONF_DYN_AUFSCHLAG, CONF_DYN_GRUNDPREIS)
 GANZ = {CONF_PERSONEN, CONF_KINDER, CONF_INTERVALL}
 KOMMA = {CONF_WOHNFLAECHE, CONF_GRUNDSTUECK, CONF_BODENRICHTWERT, CONF_HEBESATZ, CONF_VERSIEGELT, CONF_POOL,
-         CONF_GARTEN, CONF_DYN_AUFSCHLAG, CONF_DYN_GRUNDPREIS}
+         CONF_GARTEN, CONF_DYN_AUFSCHLAG, CONF_DYN_GRUNDPREIS, CONF_GV_AP, CONF_GV_GP, CONF_MODUL1, CONF_WASSER_M3,
+         CONF_WASSER_GRUND, CONF_SCHMUTZ, CONF_NIEDERSCHLAG}
 JA_NEIN = {CONF_PREIS_SYNC, CONF_SPOT, CONF_ORDNUNG}
 EINE_ENTITAET = {CONF_BEZUG, CONF_EINSPEISUNG, CONF_WALLBOX}
 MEHRERE = {CONF_PV, CONF_WP_STROM, CONF_WP_WAERME}
 EINHEIT = {CONF_WOHNFLAECHE: "m²", CONF_GRUNDSTUECK: "m²", CONF_BODENRICHTWERT: "€/m²", CONF_HEBESATZ: "%",
            CONF_VERSIEGELT: "m²", CONF_POOL: "m³", CONF_GARTEN: "m³", CONF_DYN_AUFSCHLAG: "ct/kWh",
-           CONF_DYN_GRUNDPREIS: "€/Monat", CONF_INTERVALL: "h"}
+           CONF_DYN_GRUNDPREIS: "€/Monat", CONF_INTERVALL: "h", CONF_GV_AP: "ct/kWh", CONF_GV_GP: "€/Monat",
+           CONF_MODUL1: "€/Jahr", CONF_WASSER_M3: "€/m³", CONF_WASSER_GRUND: "€/Monat", CONF_SCHMUTZ: "€/m³",
+           CONF_NIEDERSCHLAG: "€/m²"}
 GRENZE = {CONF_PERSONEN: 20, CONF_KINDER: 12, CONF_WOHNFLAECHE: 2000, CONF_GRUNDSTUECK: 100000,
           CONF_BODENRICHTWERT: 20000, CONF_HEBESATZ: 3000, CONF_VERSIEGELT: 20000, CONF_POOL: 500, CONF_GARTEN: 2000,
-          CONF_DYN_AUFSCHLAG: 60, CONF_DYN_GRUNDPREIS: 60, CONF_INTERVALL: 168}
+          CONF_DYN_AUFSCHLAG: 60, CONF_DYN_GRUNDPREIS: 60, CONF_INTERVALL: 168, CONF_GV_AP: 200, CONF_GV_GP: 200,
+          CONF_MODUL1: 5000, CONF_WASSER_M3: 50, CONF_WASSER_GRUND: 500, CONF_SCHMUTZ: 50, CONF_NIEDERSCHLAG: 50}
 
 
 def _eintraege(hass: HomeAssistant, domain: str) -> list[selector.SelectOptionDict]:
@@ -108,7 +127,8 @@ def _schema(hass: HomeAssistant, felder: tuple[str, ...], werte: dict[str, Any])
             sel = selector.EntitySelector(selector.EntitySelectorConfig(domain=["input_number", "number"]))
         else:
             sel = selector.TextSelector(selector.TextSelectorConfig(multiline=f in (CONF_PAPERLESS_SUCHE,
-                                                                                     CONF_DRIVE_ORDNER)))
+                                                                                     CONF_DRIVE_ORDNER,
+                                                                                     CONF_VERSORGER_NAMEN)))
         if (f in EINE_ENTITAET or f == CONF_PREIS_HELFER) and not standard:
             s[vol.Optional(f)] = sel
         elif f in MEHRERE:
@@ -147,8 +167,14 @@ class StromWasserConfigFlow(ConfigFlow, domain=DOMAIN):
         werte = {**STANDARD, **vorschlaege(self.hass)}
         if user_input is not None:
             self._daten = _bereinigen(HAUSHALT, user_input, werte)
-            return await self.async_step_quellen()
+            return await self.async_step_ort()
         return self.async_show_form(step_id="user", data_schema=_schema(self.hass, HAUSHALT, werte))
+
+    async def async_step_ort(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            self._daten = _bereinigen(ORT, user_input, self._daten)
+            return await self.async_step_quellen()
+        return self.async_show_form(step_id="ort", data_schema=_schema(self.hass, ORT, self._daten))
 
     async def async_step_quellen(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
@@ -170,7 +196,7 @@ class StromWasserConfigFlow(ConfigFlow, domain=DOMAIN):
 
 class StromWasserOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["haushalt", "quellen", "energie"])
+        return self.async_show_menu(step_id="init", menu_options=["haushalt", "ort", "quellen", "energie"])
 
     async def _abschnitt(self, name: str, felder: tuple[str, ...], user_input: dict[str, Any] | None
                          ) -> ConfigFlowResult:
@@ -181,6 +207,9 @@ class StromWasserOptionsFlow(OptionsFlow):
 
     async def async_step_haushalt(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._abschnitt("haushalt", HAUSHALT, user_input)
+
+    async def async_step_ort(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._abschnitt("ort", ORT, user_input)
 
     async def async_step_quellen(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._abschnitt("quellen", QUELLEN, user_input)
