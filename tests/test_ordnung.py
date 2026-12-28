@@ -242,3 +242,29 @@ def test_vorschlag_grundsteuer_erledigt_auch_ueber_typ():
                              "added": "2025-03-02", "correspondent": None, "document_type": 5, "tags": [],
                              "original_file_name": "e.pdf"})
     assert _vorschlaege(inv, "Grundsteuer") == []
+
+
+def _befund(*ids, anzahl=None):
+    return {"befunde": [{"id": "ordnung_posteingang", "anzahl": anzahl or len(ids), "dokumente": [{"id": i} for i in ids]}]}
+
+
+def test_wieder_offen_mit_gemerkten_dokumenten():
+    o = _befund(1, 2, 3)
+    assert ordnung.gesehen(o, "ordnung_posteingang") == [1, 2, 3]
+    assert ordnung.gesehen(o, "strom_x") is None and ordnung.gesehen(_befund(1, anzahl=5), "ordnung_posteingang") is None
+    a = {"status": "erledigt", "zeit": "2026-01-10T09:00:00+01:00", "dokumente": [1, 2, 3], "notiz": "ok"}
+    assert ordnung.wieder_offen(o, {}, {"ordnung_posteingang": a}, "Z") == {}
+    neu = ordnung.wieder_offen(_befund(3, 4), {}, {"ordnung_posteingang": a}, "Z")
+    assert neu == {"ordnung_posteingang": {"status": "offen", "zeit": "Z", "von": "neu", "neu_dazu": [4], "notiz": "ok"}}
+    # schon wieder offen, ignoriert oder nicht beantwortet: nichts zu tun
+    for b in (neu["ordnung_posteingang"], {**a, "status": "ignoriert"}, {**a, "status": "abgelehnt"}, None):
+        assert ordnung.wieder_offen(_befund(3, 4), {}, {"ordnung_posteingang": b}, "Z") == {}
+
+
+def test_wieder_offen_alte_antwort_nach_eingang():
+    inv = {"dokumente": [{"id": 1, "added": "2026-01-10T07:00:00Z"}, {"id": 2, "added": "2026-01-10T09:30:00+01:00"},
+                         {"id": 3}]}
+    a = {"status": "erledigt", "zeit": "2026-01-10T09:00:00+01:00"}
+    assert ordnung.wieder_offen(_befund(1, 2, 3), inv, {"ordnung_posteingang": a}, "Z")["ordnung_posteingang"][
+        "neu_dazu"] == [2]
+    assert ordnung.wieder_offen(_befund(1, 3), inv, {"ordnung_posteingang": a}, "Z") == {}

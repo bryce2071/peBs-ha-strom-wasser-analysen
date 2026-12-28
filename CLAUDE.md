@@ -124,8 +124,8 @@
   „So lassen“ (`ordnung_ausnahmen` je Befund) und „Behalten“ (`ordnung_behalten`) gehen in `ordnung.analysieren`
   ein; Tags/Typen, die ein aktiver Workflow vergibt oder die für einen offenen Vorschlag angelegt sind
   (`ordnung._vorbereitet`), zählen nicht als unbenutzt.
-  Ab 1.15.1: Aufträge, deren Befund es nicht mehr gibt (alles erledigt), zeigt `_plErledigt` unter „Von Claude
-  erledigt“ weiter an – mit Ergebnis, Links (Paperless-Adresse aus `ordnung.url`, wenn das Dokument in keinem Befund
+  Ab 1.15.1 (seit 1.32.0 im Bereich „Erledigt“, siehe unten): Aufträge, deren Befund es nicht mehr gibt, zeigt
+  `_plErledigt` weiter an – mit Ergebnis, Links (Paperless-Adresse aus `ordnung.url`, wenn das Dokument in keinem Befund
   mehr steht) und „Rückgängig“, bis der Auftrag entfernt wird; `_plFinden` sucht Aufträge über ihre Kennung, nicht
   über den Befund. Die Vorschau von `paperless_aufraeumen` (`pruefen`) nennt bei einem einzelnen Eintrag den Grund
   („… lässt sich nicht löschen: 2 Dokumente tragen ihn.“).
@@ -142,6 +142,25 @@
   `this._plHand` (offen, wahl, filter, suche, wert, fertig); Häkchen, Tippen und Treffer ändern nur ihren Teil
   (`_plHandAuffrischen`), während des Tippens in diesen Feldern wartet `_render` bis zum Verlassen (`_plHandTippt`).
   Ändern sich Dienst, Felder oder Antwort im Assistenten (`aufraeumen._zuordnen`), hier mitziehen.
+
+## Paperless-Ordnung: Offenes und Erledigtes getrennt (ab 1.32.0)
+
+- Wunsch des Nutzers (28.12.2026): Erledigtes im Reiter Paperless-Ordnung überall zuklappen, nie mit Unerledigtem
+  mischen, nichts ausgrauen (abgehakte Befunde sahen aus, als ließen sich ihre Knöpfe nicht antippen). Neue Bereiche
+  dort genauso bauen.
+- Karte (`_tab_ordnung`): „Was noch zu tun ist“ (`_befund`; `_plPanel` nur mit offenen Aufträgen; `_plOhneBefund` für
+  offene Vorschläge ohne Befund), Vorschläge, dann zugeklappt „Zurückgestellt“ (`pl-spaeter`) und „Erledigt“
+  (`pl-erledigt`, `_plErledigt`: abgehakte Befunde, fertige Aufträge je als Zeile, `_plVerwaltet`). Baustein `_plBereich`
+  (Zustand in `_hBereich`, Aktion `h-bereich`).
+- Offen an einem Auftrag (`_plOffen`): läuft, Antwort neu (`_plNeu`), nicht geklappt (`_plFehler`), Vorschlag ohne
+  Entscheidung, „So lassen“ mit Dokumenten im Befund. Teils erledigt: offener Teil oben, Rest unten
+  (`_plKarte(x, b, fertig)`). `data-nr` ist immer die Stelle in `paperless_plan.vorschlaege`, nicht in der gefilterten
+  Liste. Als gelesen gemeldet wird nur oben – neue Antworten stehen deshalb nie nur im zugeklappten Bereich.
+- Ein abgehakter Befund bleibt oben, solange `_plWartet` (mit Hinweis im Befund); im Menü zählt er dabei nicht.
+- Wieder öffnen: Beim Abhaken merkt sich die Antwort die Dokumente (`dokumente`, `ordnung.gesehen`); kommen neue dazu,
+  macht `ordnung.wieder_offen` (in `gesamt.berechnen`, gespeichert in `koordinator.async_aktualisieren`) daraus status
+  offen, von „neu“, `neu_dazu`. Antworten ohne `dokumente`: Vergleich mit `added`. „ignoriert“/„abgelehnt“ bleiben zu.
+  Tests: `tests/test_ordnung.py` (`test_wieder_offen…`).
 
 ## Grundlagen aus der Entstehung (1.0.0–1.0.3, 5./6.12.2026)
 

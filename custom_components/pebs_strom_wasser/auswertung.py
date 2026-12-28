@@ -282,6 +282,8 @@ def antworten_anwenden(hs: list[dict[str, Any]], antworten: dict[str, Any], heut
         a = antworten.get(x["id"])
         st = hinw.stand(a, heute)
         x["antwort"] = st if a else None
+        if a and a.get("neu_dazu"):  # abgehakter Paperless-Befund, zu dem Dokumente dazukamen (ab 1.32.0)
+            st["neu_dazu"] = len(a["neu_dazu"])
         x["offen"] = st["offen"]
     reihenfolge = {"hoch": 0, "mittel": 1, "niedrig": 2, "info": 3}
     hs.sort(key=lambda x: (not x["offen"], reihenfolge.get(x["schwere"], 4), x.get("frist") or "9999"))

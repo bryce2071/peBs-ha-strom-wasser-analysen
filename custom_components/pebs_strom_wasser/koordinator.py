@@ -256,6 +256,11 @@ class Uebersicht:
                 self.status.update({"zustand": "fehler", "meldungen": meldungen})
                 async_dispatcher_send(self.hass, SIGNAL_NEU)
                 return {"status": "fehler", "meldungen": meldungen}
+            for hid, neu in (ergebnis.pop("wieder_offen", None) or {}).items():
+                # abgehakter Paperless-Befund mit neuen Dokumenten (ab 1.32.0) – außer er wurde inzwischen beantwortet
+                if self.daten["antworten"].get(hid) == schnappschuss["antworten"].get(hid):
+                    self.daten["antworten"][hid] = neu
+                    self.hass.async_create_task(self._verbund_melden(hid, "offen"))
             self._historie(ergebnis)
             self._tarif_bericht(ergebnis)
             self.ergebnis = ergebnis
@@ -856,6 +861,8 @@ class Uebersicht:
                 n = notiz if notiz is not None else alt.get("notiz")
                 if n:
                     neu["notiz"] = n
+                if (dks := ordnung.gesehen((self.ergebnis or {}).get("ordnung"), hid)) is not None:
+                    neu["dokumente"] = dks  # kommt später eins dazu, geht der Befund wieder auf (ab 1.32.0)
                 if verbund_von:  # aus der Zentrale (ab 1.20.0): wer es wo erledigt hat
                     neu["verbund"] = verbund_von
         if neu is None:
@@ -912,6 +919,8 @@ class Uebersicht:
             notiz = f"{alt['notiz']}\n{notiz}"
         neu: dict[str, Any] = {"status": "erledigt", "zeit": dt_util.now().isoformat(timespec="seconds"),
                                "von": "claude", "auftrag": auftrag[:40], "notiz": notiz[:600]}
+        if (dks := ordnung.gesehen((self.ergebnis or {}).get("ordnung"), hid)) is not None:
+            neu["dokumente"] = dks
         if alt:
             neu["frueher"] = {k: v for k, v in alt.items() if k != "frueher"}
         await self._antwort_ersetzen(hid, neu, "Claude hakt ab")

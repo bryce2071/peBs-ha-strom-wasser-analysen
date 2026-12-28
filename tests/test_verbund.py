@@ -78,7 +78,7 @@ def test_claude_hakt_hinweis_ab():
     Änderung geht an die Zentrale."""
     import functools
 
-    from custom_components.pebs_strom_wasser import hinweise
+    from custom_components.pebs_strom_wasser import hinweise, ordnung
 
     gemeldet: list[str] = []
 
@@ -91,7 +91,7 @@ def test_claude_hakt_hinweis_ab():
     erledigen = _methode("async_eintrag_erledigt")
     ersetzen = _methode("_antwort_ersetzen")
     for f in (erledigen, ersetzen):
-        f.__globals__.update(hinweise=hinweise, dt_util=SimpleNamespace(
+        f.__globals__.update(hinweise=hinweise, ordnung=ordnung, dt_util=SimpleNamespace(
             now=lambda: __import__("datetime").datetime(2026, 12, 27, 18, 0)))
     erg = {"hinweise": [{"id": "strom_abschlag:x", "titel": "Abschlag zu niedrig"},
                         {"id": "wasser_zaehler", "titel": "Zähler ablesen"}]}

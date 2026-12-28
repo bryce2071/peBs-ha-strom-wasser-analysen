@@ -18,6 +18,8 @@ from collections import Counter
 from difflib import SequenceMatcher
 from typing import Any
 
+from . import hinweise
+
 DATEINAME = re.compile(r"^(?:\d{4}-\d{2}-\d{2}[ _]\d{2}[-_]\d{2}(?:[-_]\d{2})?|img[_-]|pxl[_-]|doc-\d|scan|download|"
                        r"\d{8}[_-]|_?\d{9,}|screenshot|dok\d|dsc\d|file|unbenannt)|\.(?:pdf|jpe?g|png|docx?)$", re.I)
 SENSIBEL = re.compile(r"passw|kennw|zugangsdaten|\bpin\b|\btan\b|login", re.I)
@@ -186,6 +188,45 @@ def _vorbereitet(inv: dict[str, Any], tags: dict[Any, dict[str, Any]], typen: di
     return aus
 
 
+def _zeit(wert: Any) -> dt.datetime | None:
+    try:
+        z = dt.datetime.fromisoformat(str(wert).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return z if z.tzinfo else z.replace(tzinfo=dt.timezone.utc)
+
+
+def gesehen(o: dict[str, Any] | None, hid: str) -> list[int] | None:
+    """Dokumente eines Befunds beim Abhaken (ab 1.32.0) – None, wenn es kein Befund ist oder nicht alle bekannt sind."""
+    b = next((x for x in (o or {}).get("befunde") or [] if x["id"] == hid), None)
+    ids = [int(x["id"]) for x in (b or {}).get("dokumente") or []]
+    return ids if b and ids and len(ids) >= int(b.get("anzahl") or 0) else None
+
+
+def wieder_offen(o: dict[str, Any] | None, inv: dict[str, Any] | None, antworten: dict[str, Any],
+                 zeit: str) -> dict[str, dict[str, Any]]:
+    """Abgehakte Befunde, zu denen seitdem Dokumente dazukamen (ab 1.32.0): Kennung → neue Antwort (wieder offen, mit
+    ``neu_dazu`` = Kennungen der neuen Dokumente; die Notiz bleibt). Verglichen wird mit den Dokumenten beim Abhaken
+    (``dokumente``), bei älteren Antworten damit, wann das Dokument nach Paperless kam. „Ignoriert“ und „nein – mache
+    ich nicht“ bleiben zu."""
+    dazu = {int(x["id"]): _zeit(x.get("added")) for x in (inv or {}).get("dokumente") or []}
+    aus: dict[str, dict[str, Any]] = {}
+    for b in (o or {}).get("befunde") or []:
+        a = hinweise.neu_lesen(antworten.get(b["id"]))
+        if a.get("status") not in ("erledigt", "hat_sich_erledigt"):
+            continue
+        ids = [int(x["id"]) for x in b.get("dokumente") or []]
+        if isinstance(a.get("dokumente"), list):
+            neu = [i for i in ids if i not in set(a["dokumente"])]
+        else:
+            seit = _zeit(a.get("zeit"))
+            neu = [i for i in ids if seit and dazu.get(i) and dazu[i] > seit]
+        if neu:
+            aus[b["id"]] = {"status": "offen", "zeit": zeit, "von": "neu", "neu_dazu": neu,
+                            **({"notiz": a["notiz"]} if a.get("notiz") else {})}
+    return aus
+
+
 def analysieren(inv: dict[str, Any], heute_iso: str, behalten: list[dict[str, Any]] | None = None,
                 ausnahmen: dict[str, list[int]] | None = None) -> dict[str, Any]:
     """behalten (ab 1.15.0): unbenutzte Tags/Typen, die bleiben sollen ({art: tag|typ, id, name, zeit});
@@ -276,7 +317,8 @@ def analysieren(inv: dict[str, Any], heute_iso: str, behalten: list[dict[str, An
            "In Paperless liegen Dokumente, die nach Zugangsdaten aussehen. Paperless ist kein Tresor: Volltextsuche, "
            "Vorschaubilder und Backups machen sie leicht auffindbar. Besser in den Passwortmanager übernehmen und hier "
            "löschen.", sensibel_docs, "hoch", [ref(x) for x in sensibel_docs])
-    befund("posteingang", "Dokumente im Posteingang", "Noch nicht abgearbeitete Dokumente (Posteingangs-Tag).",
+    befund("posteingang", "Dokumente im Posteingang", "Diese Dokumente liegen in Paperless noch im Posteingang. Meist fehlt "
+           "noch etwas, zum Beispiel ein passender Tag.",
            im_eingang, "mittel", [ref(x) for x in im_eingang])
     befund("unplausibel", "Unplausibles Ausstellungsdatum",
            "Datum vor 1990 oder in der Zukunft – meist hat die Texterkennung ein falsches Datum übernommen. "

@@ -87,7 +87,9 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
     except Exception as err:  # noqa: BLE001
         _LOGGER.exception("Tarif-Check fehlgeschlagen")
         tc = {"fehler": f"{type(err).__name__}: {err}", "heute": heute}
-    auswertung.antworten_anwenden(hs, daten.get("antworten") or {}, heute)
+    # Abgehakte Paperless-Befunde mit neuen Dokumenten gehen wieder auf (ab 1.32.0); gespeichert vom Koordinator
+    wieder = ordnung.wieder_offen(o, daten.get("inventar"), daten.get("antworten") or {}, stand)
+    auswertung.antworten_anwenden(hs, {**(daten.get("antworten") or {}), **wieder}, heute)
     fr = auswertung.fristen(s, en, w, ab, heute)
     kz = auswertung.kennzahlen(s, en, w, ab, v, o, hs, fr, heute)
     dokumente = sorted(({"quelle": b["quelle"], "id": b["id"], "titel": b.get("titel"), "url": b.get("url"),
@@ -101,6 +103,7 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
                        "buchungen": export.get("anzahl"), "konten": [x.get("name") for x in export.get("konten") or []]}
         if export else None,
         "vorsorge": v, "ordnung": o, "dynamisch": dyn, "tarifcheck": tc, "dokumente": dokumente[:200],
+        "wieder_offen": wieder,
         "eingaben": {x: e.get(x) for x in ("tarife", "zaehler", "abrechnungen", "grundsteuer")},
         "quellen_ha": ha.get("quellen"), "tabellen": wissen.tabellen_fuer_karte(ab["grundsteuer"].get("hebesatz")),
         "texte": {"strom": wissen.STROM_TIPPS,
