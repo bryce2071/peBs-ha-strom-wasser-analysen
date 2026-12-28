@@ -157,6 +157,11 @@
   (`_plKarte(x, b, fertig)`). `data-nr` ist immer die Stelle in `paperless_plan.vorschlaege`, nicht in der gefilterten
   Liste. Als gelesen gemeldet wird nur oben – neue Antworten stehen deshalb nie nur im zugeklappten Bereich.
 - Ein abgehakter Befund bleibt oben, solange `_plWartet` (mit Hinweis im Befund); im Menü zählt er dabei nicht.
+- Ab 1.32.1 (Wunsch vom 28.12.2026): Zugeklappte Bereiche („Erledigt“, „Zurückgestellt“, auch `_hBereichHtml`) zeigen die
+  Anzahl nur als Text in Klammern, nie als `.g-zahl` – die Zahl erschien beim Nutzer trotz `.g-zahl.grau` orange (vermutlich
+  färbt „peBs Menü-Zahlen“ alle `.g-zahl` der Karte) und sah nach Unerledigtem aus. Fertige Aufträge: `_plText`/`PL_FERTIG`
+  („Posteingang abgearbeitet“; Texte aus `paperless_regeln.AUFGABEN` im Assistenten – neue dort auch hier ergänzen), sonst
+  „teilweise erledigt“ (`_plGanzFertig`).
 - Wieder öffnen: Beim Abhaken merkt sich die Antwort die Dokumente (`dokumente`, `ordnung.gesehen`); kommen neue dazu,
   macht `ordnung.wieder_offen` (in `gesamt.berechnen`, gespeichert in `koordinator.async_aktualisieren`) daraus status
   offen, von „neu“, `neu_dazu`. Antworten ohne `dokumente`: Vergleich mit `added`. „ignoriert“/„abgelehnt“ bleiben zu.
@@ -329,7 +334,7 @@ Entschieden beim ersten Lauf mit echten Daten – nicht zurückdrehen, ohne den 
 - Karte: Konstanten wie in den anderen peBs-Karten mit Hinweisen (`AUFGABE_STATUS` … `statusWahl`); `_hHaken` (Kreis in
   `.b-kopf`, auch an Paperless-Befunden mit Hinweis), `_antwortText` (Chips + `select.st-wahl[data-hinweis]`, Notiz),
   `_antwortKnoepfe` (`_hSpaeterHtml` am gewählten Hinweis + Notiz), `_hinweise(bereich)`: darunter `_hBereichHtml`
-  „Zurückgestellt“/„Erledigt“ je Reiter (Schlüssel `spaeter:<bereich>`, Zahl `.g-zahl.grau`, Fußknopf), Aktionen `h-…`
+  „Zurückgestellt“/„Erledigt“ je Reiter (Schlüssel `spaeter:<bereich>`, Anzahl in Klammern, Fußknopf), Aktionen `h-…`
   in `_hAktion`, `_hAntwort` (Dienst direkt über callWS – `_dienst` gibt nur true/false –, neu laden, `_meldung(text,
   {aktion: "h-zurueck", text: "Rückgängig"})`), `_meldung`/`_meldungZeigen` (übersteht das Neuzeichnen, sticky).
   Hilfe in „Wichtig zu wissen“. Test: `tests/test_hinweise_status.py`.

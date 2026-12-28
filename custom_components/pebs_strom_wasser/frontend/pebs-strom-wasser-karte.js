@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.32.0";
+const VERSION = "1.32.1";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -50,6 +50,9 @@ const plSuchen = (liste, text) => {
   }
   return bewertet.sort((a, b) => a[0] - b[0] || (b[1].anzahl || 0) - (a[1].anzahl || 0) || String(a[1].name).localeCompare(String(b[1].name), "de")).map((e) => e[1]);
 };
+// Auftragstexte aus peBs Assistent (paperless_regeln.AUFGABEN) → so heißen sie, wenn alles erledigt ist (ab 1.32.1).
+// „Tags vergeben“ und „Sprechende Titel vergeben“ passen für beides.
+const PL_FERTIG = { "Posteingang abarbeiten": "Posteingang abgearbeitet", "Korrespondenten zuordnen": "Korrespondenten zugeordnet", "Dokumenttypen zuordnen": "Dokumenttypen zugeordnet", "Ausstellungsdatum prüfen": "Ausstellungsdatum geprüft", "Mögliche Doppel prüfen": "Mögliche Doppel geprüft" };
 const BEFUND_NAMEN = { ordnung_posteingang: "Dokumente im Posteingang", ordnung_unplausibel: "Unplausibles Ausstellungsdatum", ordnung_dateiname: "Titel sieht aus wie ein Dateiname", ordnung_doppelt: "Mögliche Doppel", ordnung_ohne_typ: "Ohne Dokumenttyp", ordnung_ohne_korr: "Ohne Korrespondent", ordnung_ohne_tag: "Ohne Tag" };
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
 
@@ -3113,6 +3116,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "<b>Neu in 1.11 – eigene Karte:</b> Erbe &amp; Vorsorge war bisher ein Bereich der Karte Strom &amp; Wasser und steht jetzt für sich: Karte „peBs Erbe &amp; Vorsorge“ (<code>type: custom:pebs-vorsorge-karte</code>), im Dashboard Finanzen als eigener Tab „Erbe &amp; Vorsorge“. Die Hinweise zu Testament, Vorsorgevollmacht, Sorgerechtsverfügung und Co. stehen nur noch hier, nicht mehr in „Das Wichtigste jetzt“ von Strom &amp; Wasser. Häkchen, Notizen, Antworten und angelegte Aufgaben sind dieselben wie vorher.",
       ],
       ordnung: [
+        "<b>Neu in 1.32.1 – Erledigtes sieht erledigt aus:</b> Hinter <b>„Erledigt“</b> und „Zurückgestellt“ steht die Anzahl nur noch in Klammern, z. B. „Erledigt (3)“ – eine orange Zahl heißt immer: Hier ist noch etwas offen. Fertige Aufträge heißen auch so: <b>„Posteingang abgearbeitet“</b> statt „Posteingang abarbeiten“. Wartet noch ein Teil auf dich oder gab es Fehler, steht „teilweise erledigt“ dabei. „Teil 1 von 2“ heißt: Es waren mehr als 20 Dokumente, Claude hat sie in zwei Paketen bearbeitet.",
         "<b>Neu in 1.32 – Offenes und Erledigtes getrennt:</b> Unter <b>„Was noch zu tun ist“</b> steht nur, was noch offen ist: offene Befunde, laufende Aufträge, neue Antworten von Claude und Vorschläge, denen dein OK fehlt. Alles andere steht ganz unten zugeklappt unter <b>„Erledigt“</b> – abgehakte Befunde, fertige Aufträge (je Auftrag eine Zeile, aufgeklappt mit Antwort, Ergebnis und „Rückgängig“), entschiedene Vorschläge, zuletzt Gelöschtes und bewusst so Gelassenes. Ist ein Auftrag nur teilweise erledigt, steht der offene Teil oben und der erledigte unten. Zurückgestelltes hat einen eigenen zugeklappten Bereich. Nichts ist mehr ausgegraut.",
         "<b>Neu in 1.32 – Haken mit Gedächtnis:</b> Kommen nach dem Abhaken neue Dokumente zu einem Befund dazu, geht er von selbst wieder auf und zeigt „wieder offen: … neu dazugekommen“. „Ignoriert“ und „nein – mache ich nicht“ bleiben zu. Wartet zu einem abgehakten Befund noch ein Vorschlag von Claude auf dich, bleibt er oben stehen, bis du entschieden hast.",
         "Paperless durchgezählt – je Jahr, Monat, Typ und Korrespondent – mit dem Ordnungsgrad.",
@@ -3417,13 +3421,13 @@ class PebsStromWasserKarte extends HTMLElement {
       ${kompakt ? "" : `<p>${esc(h.text)}</p>`}${beispiele}${kompakt ? "" : this._quellen(h.quellen)}${antwortText}${kompakt ? "" : this._hinweisWg(h) + this._verbundHinweis(h)}${knoepfe}</div>`;
   }
 
-  // Zugeklappter Bereich als Balken – offen mit „… zuklappen“ auch am Ende (wie im peBs Assistenten); die Zahl ist
-  // grau, sie zählt nicht mit
+  // Zugeklappter Bereich als Balken – offen mit „… zuklappen“ auch am Ende (wie im peBs Assistenten); die Anzahl
+  // steht nur in Klammern (ab 1.32.1): Eine Zahl im Kreis heißt immer „hier ist noch etwas offen“
   _hBereichHtml(key, titel, liste, icon) {
     if (!liste.length) return "";
     this._hBereich = this._hBereich || new Set();
     const auf = this._hBereich.has(key);
-    const oben = `<button class="aufklapp bereich" data-aktion="h-bereich" data-wert="${esc(key)}" data-anker="h-bereich:${esc(key)}" aria-expanded="${auf}"><ha-icon icon="${icon}"></ha-icon><span class="ek-text">${titel} <span class="g-zahl grau">${liste.length}</span>${this._cz(liste.map((h) => `hinweis:${h.id}`))}</span><span class="ek-schalter">${auf ? "zuklappen" : "aufklappen"}<ha-icon icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></span></button>`;
+    const oben = `<button class="aufklapp bereich" data-aktion="h-bereich" data-wert="${esc(key)}" data-anker="h-bereich:${esc(key)}" aria-expanded="${auf}"><ha-icon icon="${icon}"></ha-icon><span class="ek-text">${titel} (${liste.length})${this._cz(liste.map((h) => `hinweis:${h.id}`))}</span><span class="ek-schalter">${auf ? "zuklappen" : "aufklappen"}<ha-icon icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></span></button>`;
     if (!auf) return oben;
     return `${oben}${liste.map((h) => this._hinweis(h)).join("")}<button class="aufklapp fuss-knopf" data-aktion="h-bereich" data-wert="${esc(key)}"><span>„${titel}“ zuklappen</span><ha-icon icon="mdi:chevron-up"></ha-icon></button>`;
   }
@@ -4708,6 +4712,19 @@ class PebsStromWasserKarte extends HTMLElement {
     return !this._plOffen(x, b) || !!x.paperless_ergebnis || !!this._plVorschlaege(x, false).length;
   }
 
+  // Ganz fertig: beantwortet, eingetragen, ohne Fehler, und es wartet nichts mehr auf eine Entscheidung
+  _plGanzFertig(x, b) {
+    return x.status === "beantwortet" && !this._plInArbeit(x) && !(x.paperless_ergebnis?.fehler || []).length
+      && !this._plVorschlaege(x, true).length && !this._plLassen(x, b).length;
+  }
+
+  // Überschrift eines Auftrags: „Posteingang abarbeiten – …“, fertig „Posteingang abgearbeitet – …“ (ab 1.32.1)
+  _plText(x, b) {
+    const text = String(x.text || "");
+    const alt = this._plGanzFertig(x, b) ? Object.keys(PL_FERTIG).find((t) => text.startsWith(t)) : null;
+    return alt ? PL_FERTIG[alt] + text.slice(alt.length) : text;
+  }
+
   _plName(f) { return BEFUND_NAMEN[String(f.schluessel).slice(3)] || String(f.titel || "").replace(/^Paperless aufräumen: /, ""); }
 
   // Offenes zu Befunden, die es nicht mehr gibt (z. B. ein Vorschlag, dessen Dokumente schon Tags haben)
@@ -4719,12 +4736,12 @@ class PebsStromWasserKarte extends HTMLElement {
     }).join("");
   }
 
-  // Zugeklappter Bereich wie „Erledigt“ bei den Hinweisen: Knopf oben und unten, die Zahl ist grau
+  // Zugeklappter Bereich wie „Erledigt“ bei den Hinweisen: Knopf oben und unten, Anzahl nur in Klammern
   _plBereich(key, titel, icon, n, claude, inhalt, auchLeer = false) {
     if (!n && !auchLeer) return "";
     this._hBereich = this._hBereich || new Set();
     const auf = this._hBereich.has(key);
-    const oben = `<button class="aufklapp bereich" data-aktion="h-bereich" data-wert="${key}" data-anker="h-bereich:${key}" aria-expanded="${auf}"><ha-icon icon="${icon}"></ha-icon><span class="ek-text">${titel} ${n ? `<span class="g-zahl grau">${n}</span>` : ""}${claude}</span><span class="ek-schalter">${auf ? "zuklappen" : "aufklappen"}<ha-icon icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></span></button>`;
+    const oben = `<button class="aufklapp bereich" data-aktion="h-bereich" data-wert="${key}" data-anker="h-bereich:${key}" aria-expanded="${auf}"><ha-icon icon="${icon}"></ha-icon><span class="ek-text">${titel}${n ? ` (${n})` : ""}${claude}</span><span class="ek-schalter">${auf ? "zuklappen" : "aufklappen"}<ha-icon icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></span></button>`;
     return auf ? `${oben}${inhalt()}<button class="aufklapp fuss-knopf" data-aktion="h-bereich" data-wert="${key}"><span>„${titel}“ zuklappen</span><ha-icon icon="mdi:chevron-up"></ha-icon></button>` : oben;
   }
 
@@ -4742,7 +4759,7 @@ class PebsStromWasserKarte extends HTMLElement {
       this._offenMerken();
       return `${zu.map((b) => this._befund(b, hinweise.get(b.id), true)).join("")}${gruppen.map((g) => `<div class="befund pl-fertig" data-key="${esc(g.f.schluessel)}:fertig"><div class="b-kopf"><ha-icon icon="mdi:check-circle-outline"></ha-icon><b>${esc(this._plName(g.f))}</b><span class="klein">· von Claude${g.liste.some((x) => x.hand) ? " bzw. von Hand" : ""} erledigt</span></div>${g.liste.map((x) => {
         const key = `pl-fertig-${x.id}`;
-        return `<details class="pl-details" data-hilfe="${esc(key)}"${this._hilfeOffen.has(key) ? " open" : ""}><summary>${esc(x.text)} <span class="klein">· ${esc(this._plStandText(x))}</span></summary>${this._plKarte(x, g.b, true)}</details>`;
+        return `<details class="pl-details" data-hilfe="${esc(key)}"${this._hilfeOffen.has(key) ? " open" : ""}><summary>${esc(this._plText(x, g.b))} <span class="klein">· ${x.status === "beantwortet" && !this._plInArbeit(x) && !this._plGanzFertig(x, g.b) ? "teilweise " : ""}${esc(this._plStandText(x))}</span></summary>${this._plKarte(x, g.b, true)}</details>`;
       }).join("")}</div>`).join("")}${verwaltet}`;
     }, !!verwaltet);
   }
@@ -4876,7 +4893,7 @@ class PebsStromWasserKarte extends HTMLElement {
     const pe = x.paperless_ergebnis || {};
     const zurueck = ganz && ((pe.geaendert || []).some((g) => !g.zurueck) || ((x.paperless_plan || {}).vorschlaege || []).some((v) => (v.geloescht || []).length && !v.wieder_da));
     const weg = arbeit || neu || (fertig ? !this._plOffen(x, b) : !this._plHatErledigtes(x, b));
-    return `<div class="pl-auftrag${arbeit ? " laeuft" : ""}${x.hand ? " hand" : ""}" data-key="${esc(x.id)}">${fertig ? "" : `<div class="pl-kopf"><ha-icon icon="${x.hand ? "mdi:account-check-outline" : arbeit ? "mdi:robot-outline" : "mdi:robot-happy-outline"}"></ha-icon><div><div>${esc(x.text)}</div><div class="klein">${ganz || arbeit ? esc(this._plStandText(x)) : "wartet auf dich – was daraus schon erledigt ist, steht unten unter „Erledigt“"}${neu ? " · <b>neu</b>" : ""}</div></div></div>`}
+    return `<div class="pl-auftrag${arbeit ? " laeuft" : ""}${x.hand ? " hand" : ""}" data-key="${esc(x.id)}">${fertig ? "" : `<div class="pl-kopf"><ha-icon icon="${x.hand ? "mdi:account-check-outline" : arbeit ? "mdi:robot-outline" : "mdi:robot-happy-outline"}"></ha-icon><div><div>${esc(this._plText(x, b))}</div><div class="klein">${ganz || arbeit ? esc(this._plStandText(x)) : "wartet auf dich – was daraus schon erledigt ist, steht unten unter „Erledigt“"}${neu ? " · <b>neu</b>" : ""}</div></div></div>`}
         ${x.antwort && ganz ? `<div class="pl-antwort">${esc(x.antwort)}</div>` : ""}${x.status === "beantwortet" && ganz ? this._plErgebnis(x) : ""}${this._plVorschlagListe(x, b, !fertig)}
         ${lassen.length ? `<div class="pl-vorschlaege"><b>Claude meint, diese bleiben besser so:</b><ul class="klein">${lassen.map((s) => `<li>${this._plDok(s.paperless_id)}${s.grund ? ` – ${esc(s.grund)}` : ""}</li>`).join("")}</ul><div class="knoepfe klein"><button class="knopf flach" data-aktion="pl-so-lassen" data-befund="${esc(b.id)}" data-ids="${esc(lassen.map((s) => s.paperless_id).join(","))}"><ha-icon icon="mdi:check-all"></ha-icon><span>So lassen (${lassen.length})</span></button></div></div>` : ""}
         <div class="knoepfe klein">${zurueck ? `<button class="knopf flach" data-aktion="pl-auftrag" data-pl="rueckgaengig" data-auftrag="${esc(x.id)}" data-befund="${esc(b.id)}"><ha-icon icon="mdi:undo"></ha-icon><span>Rückgängig</span></button>` : ""}${weg ? `<button class="knopf flach" data-aktion="pl-weg" data-auftrag="${esc(x.id)}" data-pl="${PL_OFFEN.includes(x.status) ? "abbrechen" : "entfernen"}"><span>${PL_OFFEN.includes(x.status) ? "Abbrechen" : "Entfernen"}</span></button>` : ""}</div></div>`;
@@ -5471,7 +5488,6 @@ class PebsStromWasserKarte extends HTMLElement {
       .aufklapp .ek-schalter ha-icon { --mdc-icon-size: 18px; color: var(--akzent); }
       .aufklapp.fuss-knopf { width: 100%; box-sizing: border-box; justify-content: flex-end; gap: 2px; margin: 8px 0 14px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--ink) ${this._dunkel ? 10 : 6}%, transparent); color: var(--ink2); font-size: 12px; font-weight: 600; }
       .aufklapp.fuss-knopf ha-icon { --mdc-icon-size: 18px; color: var(--ink2); flex: none; }
-      .g-zahl.grau { background: color-mix(in srgb, var(--ink2) 20%, transparent); color: var(--ink); }
       .fuss { color: var(--ink2); font-size: 11px; padding-top: 10px; text-align: center; }
       h3 { font-size: 15px; margin: 18px 0 6px; } h4 { font-size: 13px; margin: 6px 0 4px; }
       p { font-size: 13px; }
