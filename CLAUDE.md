@@ -230,8 +230,8 @@ Entschieden beim ersten Lauf mit echten Daten – nicht zurückdrehen, ohne den 
   - Ein Paperless-Workflow ging dafür nicht: Workflow-Filter prüfen nur bestimmte Korrespondenten bzw. Typen, nicht
     „irgendeiner gesetzt“.
   - Geplante Claude-Aufgabe „Paperless – Tags vergeben“ (täglich 07:13 und 20:13): gibt Posteingangs-Dokumenten ohne
-    inhaltlichen Tag 1–3 Tags (`pyscript.paperless_ordnung_tags_setzen`), entfernt nichts; fehlende legt sie seit
-    29.12.2026 selbst an (`paperless_ordnung_tag_anlegen`), wenn es nichts Ähnliches gibt.
+    inhaltlichen Tag 1–3 Tags (`pyscript.paperless_ordnung_tags_setzen`), legt keine an, entfernt nichts
+    (Stand 29.12.2026; selbst anlegen dürfte sie erst nach Freigabe des Nutzers).
   - In Paperless stehen Korrespondenten und Dokumenttypen seit 14.12.2026 auf Zuweisung „Automatisch“, Tags bewusst
     nicht (sonst hängt Paperless an Importe des peBs Assistenten eigene Tags). Neue Korrespondenten und Typen deshalb
     mit „Automatisch“ anlegen (wie „… neu anlegen“ ab 1.16.0).
