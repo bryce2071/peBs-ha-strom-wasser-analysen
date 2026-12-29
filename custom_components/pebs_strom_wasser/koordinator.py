@@ -12,15 +12,14 @@ import uuid
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
+from homeassistant.core import HomeAssistant
+
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import (ablageorte, auslesen, finanzguru, gesamt, hinweise, markt, ordnung, quellen, tarifcheck, verbindung,
+from . import (ablageorte, auslesen, finanzguru, gesamt, hinweise, markt, quellen, tarifcheck, verbindung,
                verbund)
 from .const import (
     VERBUND_EREIGNIS,
@@ -44,7 +43,6 @@ from .const import (
     CONF_KINDER,
     CONF_MODUL1,
     CONF_NIEDERSCHLAG,
-    CONF_ORDNUNG,
     CONF_PAPERLESS,
     CONF_PAPERLESS_SUCHE,
     CONF_PERSONEN,
@@ -90,16 +88,13 @@ LEER: dict[str, Any] = {
     "antworten": {},
     "spot": {},  # Stunde (UTC, Sekunden, als Text) → €/MWh
     "spot_abruf": None,
-    "inventar": None,
-    "inventar_zeit": None,
     "hinweis_historie": {},
     "verlauf": {},
     "drive_gefunden": {},
     "preis_sync": None,
     "finanzguru": None,  # Auswertung des neuesten Finanzguru-Exports (ohne einzelne Buchungen)
     "finanzguru_ordner": {},
-    # Paperless-Ordnung (ab 1.15.0): bewusst behaltene unbenutzte Tags/Typen, gelöschte (zum Wiederherstellen) und
-    # Dokumente, die je Befund so bleiben sollen („So lassen“)
+    # Paperless-Ordnung bis 1.34 – seit 2.0.0 im peBs Assistenten, der das hier beim ersten Start abholt; nicht löschen
     "ordnung_behalten": [],
     "ordnung_geloescht": [],
     "ordnung_ausnahmen": {},
@@ -107,12 +102,6 @@ LEER: dict[str, Any] = {
     # (tarifcheck_einstellen) und ein Wochenbericht je Kalenderwoche
     "tarifcheck": {"markt": {}, "einstellungen": {}, "berichte": []},
 }
-ORDNUNG_GELOESCHT_MAX = 30
-ORDNUNG_AUSNAHMEN_MAX = 500  # Dokumente je Befund
-ABLEGEN_DIENST = ("pyscript", "paperless_ordnung_posteingang")  # nimmt Vollständiges aus dem Posteingang (falls vorhanden)
-ABLEGEN_WARTEN_S = 3
-EREIGNIS_ASSISTENT = "pebs_assistent_paperless_geaendert"  # peBs Assistent hat in Paperless aufgeräumt (ab 1.39.0)
-NACH_AENDERUNG_S = 20  # so lange sammeln, dann die Paperless-Übersicht neu lesen
 HISTORIE_MAX = 300
 WP_WAERME = re.compile(r"(produced|erzeugt)", re.I)
 # Smart Meter des Wechselrichters: anderer Zähler, aber derselbe Verlauf (für Tage ohne Sensor am Hauszähler)
@@ -139,9 +128,6 @@ class Uebersicht:
         self.status: dict[str, Any] = {"zustand": "startet", "letzter_lauf": None, "letzter_abruf": None,
                                        "meldungen": [], "quellen": {}}
         self._sperre = asyncio.Lock()
-        self._zusammen_sperre = asyncio.Lock()  # immer nur ein Zusammenführen zur Zeit (ab 1.12.3)
-        self._pruef_sperre = asyncio.Lock()  # Paperless-Übersicht nicht doppelt gleichzeitig lesen (ab 1.15.0)
-        self._nach_aenderung_timer: Any = None
         self._abmelden: list[Any] = []
         self._nachholen_ab: Any = None  # Abruf nach einem Verbindungsabbruch (verbindung.py)
         self._nachgeholt = 0
@@ -186,22 +172,12 @@ class Uebersicht:
         self._abmelden.append(async_call_later(self.hass, START_VERZOEGERUNG_S, self._zeitplan))
         stunden = max(1, int(self.opt.get(CONF_INTERVALL) or 12))
         self._abmelden.append(async_track_time_interval(self.hass, self._zeitplan, dt.timedelta(hours=stunden)))
-        # peBs Assistent hat in Paperless aufgeräumt: Übersicht neu, damit erledigte Befunde gleich verschwinden
-        self._abmelden.append(self.hass.bus.async_listen(EREIGNIS_ASSISTENT, self._paperless_geaendert))
-        # ab 1.33.0: Die Zahl „Dokumente im Posteingang“ der Paperless-ngx-Integration ändert sich → neu prüfen
-        zaehler = [e.entity_id for e in er.async_get(self.hass).entities.values()
-                   if e.platform == "paperless_ngx" and str(e.unique_id).endswith("documents_inbox")]
-        if zaehler:
-            self._abmelden.append(async_track_state_change_event(self.hass, zaehler, self._eingang_geaendert))
 
     async def async_stop(self) -> None:
         for ab in self._abmelden:
             ab()
         self._abmelden.clear()
         self._nachholen_weg()
-        if self._nach_aenderung_timer:
-            self._nach_aenderung_timer()
-            self._nach_aenderung_timer = None
         await self.async_speichern()
 
     async def _zeitplan(self, _jetzt: Any = None) -> None:
@@ -233,16 +209,14 @@ class Uebersicht:
 
     # ------------------------------------------------------------------ Lauf
 
-    async def async_aktualisieren(self, grund: str, holen: bool = True, speichern: bool = True,
-                                  uebersicht_neu: bool = False) -> dict[str, Any]:
-        """uebersicht_neu (ab 1.14.0): die Paperless-Übersicht der Ordnung sofort neu holen statt höchstens einmal am Tag
-        – beim Aktualisieren von Hand (Karte, Knopf, Dienst), damit erledigte Befunde gleich verschwinden."""
+    async def async_aktualisieren(self, grund: str, holen: bool = True, speichern: bool = True) -> dict[str, Any]:
+        """Neu rechnen, mit holen vorher alle Quellen neu lesen."""
         async with self._sperre:
             meldungen: list[str] = []
             if holen:
                 self.status["zustand"] = "holt"
                 async_dispatcher_send(self.hass, SIGNAL_NEU)
-                await self._holen(meldungen, uebersicht_neu)
+                await self._holen(meldungen)
                 self.status["letzter_abruf"] = dt_util.now().isoformat(timespec="seconds")
             else:
                 meldungen = list(self.status.get("meldungen") or [])
@@ -253,8 +227,7 @@ class Uebersicht:
                 meldungen.append(f"Statistiken: {err}")
             kontext = self._kontext()
             schnappschuss = copy.deepcopy({k: self.daten[k] for k in (
-                "belege", "eingaben", "antworten", "inventar", "inventar_zeit", "ordnung_behalten", "ordnung_geloescht",
-                "ordnung_ausnahmen", "tarifcheck")})
+                "belege", "eingaben", "antworten", "tarifcheck")})
             spot = {int(k): v for k, v in (self.daten.get("spot") or {}).items()}
             try:
                 ergebnis = await self.hass.async_add_executor_job(self._berechnen, kontext, schnappschuss, self.ha,
@@ -265,11 +238,6 @@ class Uebersicht:
                 self.status.update({"zustand": "fehler", "meldungen": meldungen})
                 async_dispatcher_send(self.hass, SIGNAL_NEU)
                 return {"status": "fehler", "meldungen": meldungen}
-            for hid, neu in (ergebnis.pop("wieder_offen", None) or {}).items():
-                # abgehakter Paperless-Befund mit neuen Dokumenten (ab 1.32.0) – außer er wurde inzwischen beantwortet
-                if self.daten["antworten"].get(hid) == schnappschuss["antworten"].get(hid):
-                    self.daten["antworten"][hid] = neu
-                    self.hass.async_create_task(self._verbund_melden(hid, "offen"))
             self._historie(ergebnis)
             self._tarif_bericht(ergebnis)
             self.ergebnis = ergebnis
@@ -507,10 +475,9 @@ class Uebersicht:
 
     # ------------------------------------------------------------------ Holen
 
-    async def _holen(self, meldungen: list[str], uebersicht_neu: bool = False) -> None:
+    async def _holen(self, meldungen: list[str]) -> None:
         for name, schritt in (("Paperless", self._paperless), ("Synology Drive", self._drive),
                               ("Finanzguru-Export", self._finanzguru), ("Mails", self._mails),
-                              ("Paperless-Übersicht", lambda m: self._inventar(m, erzwingen=uebersicht_neu)),
                               ("Börsenstrompreise", self._spot)):
             try:
                 await schritt(meldungen)
@@ -713,25 +680,6 @@ class Uebersicht:
                                           "name": zugang.get("titel"),
                                           "relevant": sum(1 for k in belege if k.startswith("mail:"))}
 
-    async def _inventar(self, meldungen: list[str], erzwingen: bool = False) -> None:
-        """Paperless-Metadaten für den Bereich Ordnung – nach Zeitplan höchstens einmal am Tag, beim Aktualisieren von
-        Hand immer (``erzwingen``, ab 1.14.0)."""
-        if not self.opt.get(CONF_ORDNUNG, True):
-            return
-        zeit = self.daten.get("inventar_zeit")
-        # ab 1.12.2 gehören die Workflows dazu – eine ältere Übersicht ohne sie gleich neu holen
-        if not erzwingen and zeit and "workflows" in (self.daten.get("inventar") or {}) \
-                and zeit > (dt_util.now() - dt.timedelta(hours=20)).isoformat():
-            return
-        zugang = quellen.paperless_zugang(self.hass, self.opt.get(CONF_PAPERLESS))
-        if not zugang:
-            return
-        try:
-            self.daten["inventar"] = await quellen.paperless_inventar(self.hass, zugang)
-            self.daten["inventar_zeit"] = dt_util.now().isoformat(timespec="seconds")
-        except (quellen.QuellenFehler, TimeoutError, OSError) as err:
-            meldungen.append(f"Paperless-Übersicht: {err}")
-
     async def _spot(self, meldungen: list[str]) -> None:
         if not self.opt.get(CONF_SPOT, True):
             return
@@ -870,8 +818,6 @@ class Uebersicht:
                 n = notiz if notiz is not None else alt.get("notiz")
                 if n:
                     neu["notiz"] = n
-                if (dks := ordnung.gesehen((self.ergebnis or {}).get("ordnung"), hid)) is not None:
-                    neu["dokumente"] = dks  # kommt später eins dazu, geht der Befund wieder auf (ab 1.32.0)
                 if verbund_von:  # aus der Zentrale (ab 1.20.0): wer es wo erledigt hat
                     neu["verbund"] = verbund_von
         if neu is None:
@@ -928,8 +874,6 @@ class Uebersicht:
             notiz = f"{alt['notiz']}\n{notiz}"
         neu: dict[str, Any] = {"status": "erledigt", "zeit": dt_util.now().isoformat(timespec="seconds"),
                                "von": "claude", "auftrag": auftrag[:40], "notiz": notiz[:600]}
-        if (dks := ordnung.gesehen((self.ergebnis or {}).get("ordnung"), hid)) is not None:
-            neu["dokumente"] = dks
         if alt:
             neu["frueher"] = {k: v for k, v in alt.items() if k != "frueher"}
         await self._antwort_ersetzen(hid, neu, "Claude hakt ab")
@@ -1028,184 +972,6 @@ class Uebersicht:
                             "zeit": dt_util.now().isoformat(timespec="seconds")}
         await self.async_aktualisieren("Checkliste", holen=False)
         return {"punkt": punkt, "eintrag": liste.get(punkt)}
-
-    async def async_zusammenfuehren(self, art: str, von: list[str], nach: str, probelauf: bool = False
-                                    ) -> dict[str, Any]:
-        """Paperless-Ordnung: fast gleiche Einträge zusammenführen (ab 1.12.0) – schreibt in Paperless, nur auf Wunsch.
-
-        Danach wird die Paperless-Übersicht sofort neu geholt, damit der Befund aus der Karte verschwindet."""
-        zugang = quellen.paperless_zugang(self.hass, self.opt.get(CONF_PAPERLESS))
-        if not zugang:
-            raise quellen.QuellenFehler("Kein Paperless-Zugang – in den Optionen die Paperless-ngx-Integration wählen.")
-        if self._zusammen_sperre.locked():
-            raise quellen.QuellenFehler("Gerade läuft schon ein Zusammenführen – gleich noch einmal versuchen.")
-        async with self._zusammen_sperre:
-            aus = await quellen.paperless_zusammenfuehren(self.hass, zugang, art, von, nach, probelauf)
-        ergebnisse, gesamt = aus["ergebnisse"], aus.get("gesamt") or {}
-        # ab 1.12.3: geändert, sobald Paperless irgendetwas übernommen hat – auch wenn danach ein Schritt abbrach
-        geaendert = not probelauf and bool(gesamt.get("ausgefuehrt"))
-        if geaendert:
-            try:
-                inventar = await quellen.paperless_inventar(self.hass, zugang)
-                self.daten["inventar"] = inventar
-                self.daten["inventar_zeit"] = dt_util.now().isoformat(timespec="seconds")
-                # Befunde sofort neu, damit die Karte gleich stimmt (ab 1.12.1); die ganze Auswertung dauert und wartet
-                # auf einen laufenden Abruf – sie läuft deshalb im Hintergrund nach.
-                await self._ordnung_neu()
-            except (quellen.QuellenFehler, TimeoutError, OSError) as err:
-                _LOGGER.warning("Paperless-Übersicht nach dem Zusammenführen nicht neu geholt: %s", err)
-            self.entry.async_create_background_task(
-                self.hass, self.async_aktualisieren(f"Paperless: {art} zusammengeführt", holen=False),
-                f"{DOMAIN}_zusammenfuehren")
-        ok = all(not e.get("fehler") and (probelauf or e.get("geloescht")) for e in ergebnisse)
-        # Meldung: Gründe, die schon vorher feststanden (unbekannt, Posteingang …), dann das Gesamtergebnis
-        vorab = [f"„{e['von']}“: {e['fehler']}" for e in ergebnisse if e.get("fehler") and "von_id" not in e]
-        meldung = " ".join([*vorab, gesamt.get("text") or ""]).strip() or ordnung.zusammenfassung(art, ergebnisse,
-                                                                                                   probelauf)
-        return {"ok": ok, "art": art, "probelauf": probelauf, "ergebnisse": ergebnisse, "meldung": meldung,
-                "schritte": gesamt.get("schritte") or [], "erledigt": gesamt.get("erledigt") or [],
-                "warnungen": gesamt.get("warnungen") or []}
-
-    # ------------------------------------------------------------------ Paperless-Ordnung (ab 1.15.0)
-
-    async def _ordnung_neu(self) -> None:
-        """Befunde der Paperless-Ordnung sofort aus der vorhandenen Übersicht neu berechnen (die ganze Auswertung
-        dauert und wartet auf einen laufenden Abruf – sie läuft danach im Hintergrund nach)."""
-        if not self.ergebnis or not self.daten.get("inventar"):
-            return
-        o = await self.hass.async_add_executor_job(
-            ordnung.analysieren, self.daten["inventar"], self._heute(), copy.deepcopy(self.daten["ordnung_behalten"]),
-            copy.deepcopy(self.daten["ordnung_ausnahmen"]))
-        o.update(stand=self.daten.get("inventar_zeit"), geloescht=copy.deepcopy(self.daten["ordnung_geloescht"]))
-        self.ergebnis["ordnung"] = o
-        async_dispatcher_send(self.hass, SIGNAL_NEU)
-
-    def _nachrechnen(self, grund: str) -> None:
-        self.entry.async_create_background_task(self.hass, self.async_aktualisieren(grund, holen=False),
-                                                f"{DOMAIN}_ordnung")
-
-    async def async_ordnung_pruefen(self, grund: str = "Nochmals prüfen") -> dict[str, Any]:
-        """„Nochmals prüfen“: die Paperless-Übersicht sofort neu lesen und die Befunde neu berechnen – schneller als
-        „Aktualisieren“ (keine Dokumente, Mails, Preise)."""
-        zugang = quellen.paperless_zugang(self.hass, self.opt.get(CONF_PAPERLESS))
-        if not zugang:
-            raise quellen.QuellenFehler("Kein Paperless-Zugang – in den Optionen die Paperless-ngx-Integration wählen.")
-        async with self._pruef_sperre:
-            inventar = await quellen.paperless_inventar(self.hass, zugang)
-            if await self._eingang_ablegen(inventar):
-                inventar = await quellen.paperless_inventar(self.hass, zugang)
-            self.daten["inventar"] = inventar
-            self.daten["inventar_zeit"] = dt_util.now().isoformat(timespec="seconds")
-            await self._ordnung_neu()
-        self._nachrechnen(grund)
-        o = (self.ergebnis or {}).get("ordnung") or {}
-        befunde = {b["id"]: b["anzahl"] for b in o.get("befunde") or []}
-        return {"ok": True, "stand": self.daten["inventar_zeit"], "befunde": befunde,
-                "text": "Paperless neu geprüft: " + (", ".join(f"{b['titel']} {b['anzahl']}"
-                                                              for b in o.get("befunde") or []) or "alles ordentlich")}
-
-    async def _eingang_ablegen(self, inventar: dict[str, Any]) -> bool:
-        """Ab 1.33.0: Vollständiges gleich erledigen – liegt etwas mit Absender, Typ und inhaltlichem Tag im Posteingang,
-        die Regel in Home Assistant sofort anstoßen (sonst liefe sie erst mit ihrer Automation)."""
-        if not self.hass.services.has_service(*ABLEGEN_DIENST):
-            return False
-        o = await self.hass.async_add_executor_job(ordnung.analysieren, inventar, self._heute())
-        fertig = [d["id"] for b in o["befunde"] if b["id"] == "ordnung_posteingang" for d in b["dokumente"]
-                  if not d.get("fehlt")]
-        if not fertig:
-            return False
-        try:
-            async with asyncio.timeout(60):
-                erg = await self.hass.services.async_call(*ABLEGEN_DIENST, {"ausloeser": "Paperless-Ordnung"},
-                                                          blocking=True, return_response=True)
-        except Exception as err:  # noqa: BLE001 – ein fremder Dienst darf das Prüfen nicht verhindern
-            _LOGGER.warning("Posteingang: Vollständiges nicht abgelegt: %s", err)
-            return False
-        if not (erg or {}).get("abgelegt"):
-            return False
-        await asyncio.sleep(ABLEGEN_WARTEN_S)  # Paperless entfernt den Tag mit etwas Verzögerung
-        return True
-
-    @callback
-    def _eingang_geaendert(self, ereignis: Any) -> None:
-        alt, neu = ereignis.data.get("old_state"), ereignis.data.get("new_state")
-        if alt and neu and alt.state != neu.state and str(neu.state).isdigit() and str(alt.state).isdigit():
-            self._paperless_geaendert()
-
-    def _paperless_geaendert(self, _ereignis: Any = None) -> None:
-        """Ereignis von peBs Assistent: kurz sammeln (mehrere Teilaufträge), dann neu prüfen."""
-        if self._nach_aenderung_timer:
-            self._nach_aenderung_timer()
-        self._nach_aenderung_timer = async_call_later(self.hass, NACH_AENDERUNG_S, self._nach_aenderung)
-
-    async def _nach_aenderung(self, _jetzt: Any = None) -> None:
-        self._nach_aenderung_timer = None
-        try:
-            await self.async_ordnung_pruefen("Paperless geändert (peBs Assistent)")
-        except (quellen.QuellenFehler, TimeoutError, OSError) as err:
-            _LOGGER.warning("Paperless-Übersicht nach dem Aufräumen nicht neu geholt: %s", err)
-
-    async def async_unbenutzt(self, aktion: str, art: str = "", nr: int | None = None, name: str = "",
-                              alle: bool = False) -> dict[str, Any]:
-        """Unbenutzte Tags und Dokumenttypen: pruefen, loeschen (einzeln oder alle), behalten, nicht_behalten,
-        wiederherstellen."""
-        jetzt = dt_util.now().isoformat(timespec="seconds")
-        if aktion in ("behalten", "nicht_behalten"):
-            liste = [b for b in self.daten["ordnung_behalten"] if (b.get("art"), b.get("id")) != (art, nr)]
-            if aktion == "behalten":
-                liste.append({"art": art, "id": nr, "name": name, "zeit": jetzt})
-            self.daten["ordnung_behalten"] = liste
-            await self._ordnung_neu()
-            self._nachrechnen(f"Paperless-Ordnung: {aktion}")
-            return {"ok": True, "text": f"„{name or nr}“ " + ("bleibt – zählt nicht mehr als unbenutzt."
-                                                               if aktion == "behalten" else "zählt wieder mit.")}
-        zugang = quellen.paperless_zugang(self.hass, self.opt.get(CONF_PAPERLESS))
-        if not zugang:
-            raise quellen.QuellenFehler("Kein Paperless-Zugang – in den Optionen die Paperless-ngx-Integration wählen.")
-        if aktion == "wiederherstellen":
-            alt = next((g for g in self.daten["ordnung_geloescht"] if (g.get("art"), g.get("id")) == (art, nr)), None)
-            if alt is None:
-                raise quellen.QuellenFehler("Dazu gibt es keine Sicherung (mehr).")
-            erg = await quellen.paperless_unbenutzt(self.hass, zugang, "wiederherstellen", art=art,
-                                                    sicherung=alt.get("sicherung") or {"name": alt.get("name")})
-            self.daten["ordnung_geloescht"] = [g for g in self.daten["ordnung_geloescht"] if g is not alt]
-            await self.async_ordnung_pruefen("Paperless-Ordnung: wiederhergestellt")
-            return erg
-        if alle:
-            befund = next((b for b in ((self.ergebnis or {}).get("ordnung") or {}).get("befunde") or []
-                           if b.get("id") == "ordnung_leer"), None)
-            eintraege = list((befund or {}).get("eintraege") or [])
-        else:
-            eintraege = [{"art": art, "id": nr, "name": name}]
-        if not eintraege:
-            return {"ok": False, "text": "Keine unbenutzten Tags oder Typen."}
-        erg = await quellen.paperless_unbenutzt(self.hass, zugang, "pruefen" if aktion == "pruefen" else "loeschen",
-                                                eintraege=eintraege)
-        weg = [x for x in erg.get("ergebnisse") or [] if x.get("geloescht")]
-        if weg:
-            self.daten["ordnung_geloescht"] = ([{**x, "zeit": jetzt} for x in weg]
-                                               + self.daten["ordnung_geloescht"])[:ORDNUNG_GELOESCHT_MAX]
-            _LOGGER.info("Paperless: unbenutzt gelöscht: %s", ", ".join(str(x.get("name")) for x in weg))
-            await self.async_ordnung_pruefen("Paperless-Ordnung: unbenutzte gelöscht")
-        return erg
-
-    async def async_ausnahme(self, aktion: str, befund: str, dokumente: list[int]) -> dict[str, Any]:
-        """„So lassen“: Dokumente aus einem Befund nehmen (ausnehmen) oder wieder mitzählen (einbeziehen)."""
-        if not re.fullmatch(r"ordnung_[a-z_]{2,30}", befund or ""):
-            raise quellen.QuellenFehler("Unbekannter Befund.")
-        alt = set(self.daten["ordnung_ausnahmen"].get(befund) or [])
-        neu = alt | set(dokumente) if aktion == "ausnehmen" else (alt - set(dokumente) if dokumente else set())
-        if neu:
-            self.daten["ordnung_ausnahmen"][befund] = sorted(neu)[:ORDNUNG_AUSNAHMEN_MAX]
-        else:
-            self.daten["ordnung_ausnahmen"].pop(befund, None)
-        await self._ordnung_neu()
-        self._nachrechnen(f"Paperless-Ordnung: {aktion}")
-        n = len(neu) if aktion == "ausnehmen" else len(alt - neu)
-        return {"ok": True, "anzahl": n,
-                "text": (f"{n} Dokument{'' if n == 1 else 'e'} bleib{'t' if n == 1 else 'en'} so – "
-                         f"zähl{'t' if n == 1 else 'en'} nicht mehr mit." if aktion == "ausnehmen"
-                         else f"{n} Dokument{'' if n == 1 else 'e'} zähl{'t' if n == 1 else 'en'} wieder mit.")}
 
     async def async_probelauf(self, text: str, titel: str) -> dict[str, Any]:
         beleg = await self.hass.async_add_executor_job(

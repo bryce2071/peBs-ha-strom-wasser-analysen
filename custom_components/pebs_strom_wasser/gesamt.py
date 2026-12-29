@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from . import (abgaben, auswertung, energie, markt, ordnung, statistik, strom, tarifcheck, vorsorge, wasser, wissen,
+from . import (abgaben, auswertung, energie, markt, statistik, strom, tarifcheck, vorsorge, wasser, wissen,
                zaehler)
 from .hilfen import d
 
@@ -65,14 +65,10 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
     w["konto"] = versorger.get("wasser")
     en.setdefault("einspeisung", {})["konto"] = versorger.get("einspeisung")
     v = vorsorge.auswerten(belege, e, opt, k.get("krypto"))
-    o = ordnung.analysieren(daten["inventar"], heute, daten.get("ordnung_behalten"), daten.get("ordnung_ausnahmen")) \
-        if daten.get("inventar") else None
-    if o is not None:  # ab 1.15.0: Stand der Übersicht und gelöschte unbenutzte (zum Wiederherstellen)
-        o.update(stand=daten.get("inventar_zeit"), geloescht=daten.get("ordnung_geloescht") or [])
     akt = s.get("aktuell") or {}
     dyn = markt.simulieren(ha.get("stunden_bezug") or {}, spot, opt["dyn_aufschlag"], opt["dyn_grundpreis"],
                            akt.get("ap_ct_brutto"), akt.get("gp_monat_brutto"), k.get("tz"))
-    hs = auswertung.hinweise(s, en, w, ab, v, o, dyn, heute, opt, k.get("preis_helfer"))
+    hs = auswertung.hinweise(s, en, w, ab, v, dyn, heute, opt, k.get("preis_helfer"))
     if versorger or ab["grundsteuer"].get("erstattungen"):
         hs += auswertung.konto_hinweise(s, w, ab, export)
     # Tarif-Check (ab 1.30.0): Festpreis-Angebote und dynamischer Tarif mit Rechenweg – ein Fehler darin soll die
@@ -87,11 +83,9 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
     except Exception as err:  # noqa: BLE001
         _LOGGER.exception("Tarif-Check fehlgeschlagen")
         tc = {"fehler": f"{type(err).__name__}: {err}", "heute": heute}
-    # Abgehakte Paperless-Befunde mit neuen Dokumenten gehen wieder auf (ab 1.32.0); gespeichert vom Koordinator
-    wieder = ordnung.wieder_offen(o, daten.get("inventar"), daten.get("antworten") or {}, stand)
-    auswertung.antworten_anwenden(hs, {**(daten.get("antworten") or {}), **wieder}, heute)
+    auswertung.antworten_anwenden(hs, daten.get("antworten") or {}, heute)
     fr = auswertung.fristen(s, en, w, ab, heute)
-    kz = auswertung.kennzahlen(s, en, w, ab, v, o, hs, fr, heute)
+    kz = auswertung.kennzahlen(s, en, w, ab, v, hs, fr, heute)
     dokumente = sorted(({"quelle": b["quelle"], "id": b["id"], "titel": b.get("titel"), "url": b.get("url"),
                          "datum": b.get("datum"), "arten": b.get("arten"), "lieferant": b.get("lieferant")}
                         for b in belege), key=lambda x: x.get("datum") or "", reverse=True)
@@ -102,8 +96,7 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
         "finanzguru": {"stand": export.get("stand"), "datei": str(export.get("pfad") or "").rsplit("/", 1)[-1],
                        "buchungen": export.get("anzahl"), "konten": [x.get("name") for x in export.get("konten") or []]}
         if export else None,
-        "vorsorge": v, "ordnung": o, "dynamisch": dyn, "tarifcheck": tc, "dokumente": dokumente[:200],
-        "wieder_offen": wieder,
+        "vorsorge": v, "dynamisch": dyn, "tarifcheck": tc, "dokumente": dokumente[:200],
         "eingaben": {x: e.get(x) for x in ("tarife", "zaehler", "abrechnungen", "grundsteuer")},
         "quellen_ha": ha.get("quellen"), "tabellen": wissen.tabellen_fuer_karte(ab["grundsteuer"].get("hebesatz")),
         "texte": {"strom": wissen.STROM_TIPPS,

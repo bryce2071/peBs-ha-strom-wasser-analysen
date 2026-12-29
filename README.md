@@ -2,14 +2,13 @@
 
 Kosten-Tracking für **Strom, Heizung & PV, Wasser, Grundsteuer und Abgaben** in Home Assistant – automatisch aus den
 Rechnungen, Verträgen und Bescheiden in **Paperless-ngx**, **Synology Drive** und dem **Mailpostfach**, verbunden mit
-den Zählern aus dem **Energie-Dashboard**. Dazu – mit eigenen Karten, getrennt vom Haus – **Erbe & Vorsorge** mit
-Checkliste und Erbschaftsteuer-Rechner und die **Paperless-Ordnung**, die Paperless durchzählt und Aufräumvorschläge
-macht.
+den Zählern aus dem **Energie-Dashboard**. Dazu – mit eigener Karte, getrennt vom Haus – **Erbe & Vorsorge** mit
+Checkliste und Erbschaftsteuer-Rechner.
 
 *English: Cost tracking for electricity, heating & PV, water, property tax and fees in Home Assistant, built
 automatically from bills, contracts and notices in Paperless-ngx, Synology Drive (WebDAV) and an IMAP mailbox,
 combined with the meters of the energy dashboard. Includes an estate-planning checklist with an inheritance-tax
-calculator and a Paperless housekeeping report. German user interface. Not legal, tax or energy advice.*
+calculator. German user interface. Not legal, tax or energy advice.*
 
 > Sachliche Übersicht mit Quellen – **keine Rechts-, Steuer- oder Energieberatung**. Richtwerte und Steuersätze stehen
 > mit Stand und Quelle in `wissen.py`; was nur für den eigenen Ort gilt, kommt aus den Einstellungen
@@ -70,42 +69,13 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
   Sorgerechtsverfügung, Betreuungsverfügung, digitaler Nachlass …), erkannt nur an Titeln und Überschriften;
   gesetzliche Erbfolge, Begriffe, Schritte und Fristen im Erbfall, **Erbschaftsteuer-Rechner** mit Freibeträgen,
   Versorgungsfreibetrag, Familienheim, 90-%-Ansatz und Härteausgleich.
-- **Paperless-Ordnung** (eigene Karte): Paperless durchgezählt (je Jahr, Monat, Typ, Korrespondent) mit Befunden:
-  Zugangsdaten als Dokument, Posteingang, unplausible Daten, Titel wie Dateinamen, mögliche Doppel, fehlende
-  Typen/Korrespondenten/Tags, fast gleiche Tags, Typen und Korrespondenten. Wichtige Befunde lassen sich als erledigt,
-  ignoriert oder mit Notiz beantworten. **Zusammenführen** (ab 1.12.0): Fast gleiche Schreibweisen lassen sich mit
-  einem Knopf zusammenlegen – nach Rückfrage bekommen alle Dokumente den Eintrag, der bleibt, und die anderen werden in
-  Paperless gelöscht (erst, wenn kein Dokument sie mehr hat; der Posteingangs-Tag nie). Nur für Administratoren.
-  Ab 1.12.3 zeigt ein Probelauf vorher alles, was passiert; Unter-Tags werden umgehängt statt mitgelöscht, die
-  Zuweisungsregel, gespeicherte Ansichten, Mailregeln und Workflows ziehen mit, und es wird gewartet, bis Paperless
-  (ab Version 3 im Hintergrund) alle Dokumente umgestellt hat. Bricht ein Schritt ab, wird nichts gelöscht.
-  Je Befund stehen alle Dokumente zum Aufklappen da (ab 1.13.0). Titel, Absender oder Typ ändert die Karte nicht
-  selbst – das macht Claude über peBs Assistent.
-  **Claude räumt auf** (ab 1.15.0, braucht peBs Assistent ab 1.39.0): Befunde haben einen Knopf „Claude: …“ – Tags
-  vergeben, Korrespondenten oder Dokumenttypen zuordnen, Titel vergeben, Datum prüfen, Posteingang ergänzen, Doppel
-  prüfen. Die Dokumente des Befunds gehen als Auftrag an den Assistenten (je 20 ein Teil, Sofort-Start); Claude
-  entscheidet, der Assistent prüft und trägt ein (nur Dokumente des Befunds, vorhandene Namen, Tags nur dazu, nichts
-  überschreiben). Neue Tags oder Typen und das Löschen von Doppeln (in den Papierkorb, Tags und Notizen gehen vorher
-  ans behaltene Dokument) sind Vorschläge, die erst „Übernehmen“ umsetzt; „Rückgängig“ nimmt einen Auftrag zurück.
-  Posteingang (ab 1.33.0): je Dokument eine Zeile mit dem, was gesetzt ist und was fehlt; mit peBs Assistent und peBs
-  Einkäufe auch Ablageort, offene Aufgaben und nicht lesbare Zeilen von Kassenzetteln.
-  Offenes und Erledigtes stehen getrennt (ab 1.32.0): Abgehaktes und fertige Aufträge ganz unten zugeklappt unter
-  „Erledigt“ – mit Ergebnis und „Rückgängig“. Kommen neue Dokumente dazu, geht ein abgehakter Befund wieder auf. „So lassen“ nimmt Dokumente aus einem Befund. **Nochmals prüfen** liest nur die Paperless-Übersicht neu und zählt
-  die Befunde sofort neu (nach jedem Auftrag von selbst). **Unbenutzte Tags und Typen** lassen sich einzeln oder alle
-  löschen (vorher frisch geprüft: kein Dokument, keine Ansicht, Mailregel oder kein Workflow; mit Wiederherstellen)
-  oder bewusst behalten; was ein aktiver Workflow vergibt oder für einen offenen Vorschlag angelegt ist, zählt nicht.
-  **Von Hand zuordnen** (ab 1.16.0, braucht peBs Assistent ab 1.44.0): Unter „Ohne Korrespondent“ klappt der Knopf
-  „Von Hand zuordnen“ alle Dokumente des Befunds mit Häkchen auf – einzeln, „Alle markieren“ oder mit Filter nur
-  passende Titel. Dazu ein Suchfeld über alle Korrespondenten in Paperless (`pebs_assistent.paperless_liste` mit
-  `namen`) mit „… neu anlegen“ (Zuweisung „Automatisch“). „Zuordnen“ lässt den Assistenten eintragen
-  (`pebs_assistent.paperless_auftrag` mit `aktion: zuordnen`) – nichts wird überschrieben, das Ergebnis steht als
-  „Von Hand: …“ beim Befund, mit „Rückgängig“. Ab 1.17.0 genauso unter „Ohne Dokumenttyp“ (mit allen Dokumenttypen).
+- Die **Paperless-Ordnung** gehört seit 2.0.0 zum [peBs Assistenten](https://github.com/bryce2071/peBs-ha-assistent) (ab 1.105.0).
 - **Zahlen bis zum Hinweis** (ab 1.22.0): Die offenen Hinweise verteilen sich auf die Reiter; im Reiter hat jeder
   farbige Bereich (Wichtig, Prüfen, Tipps, Infos) seine Anzahl, oben steht die Aufteilung zum Antippen.
 - **Hinweise und Fristen:** jeder Hinweis mit Quelle und lässt sich als erledigt, ignoriert oder mit Notiz
   beantworten; alle Fristen auch im Kalender `calendar.pebs_strom_wasser_fristen`. Die Haus-Karte zeigt und zählt nur
-  Hinweise zu Strom, Heizung & PV, Wasser, Grundsteuer und Abgaben – die zu Erbe & Vorsorge und Paperless stehen in
-  deren eigenen Karten.
+  Hinweise zu Strom, Heizung & PV, Wasser, Grundsteuer und Abgaben – die zu Erbe & Vorsorge stehen in
+  der eigenen Karte.
 
 ## Installation
 
@@ -125,10 +95,9 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
    |---|---|---|
    | `type: custom:pebs-strom-wasser-karte` | peBs Strom & Wasser | Überblick, Strom, Heizung & PV, Wasser, 1.8.0 Bezug, 2.8.0 Einspeisung, Wasserzähler, Grundsteuer & Abgaben, Fristen (optional `tab: strom`, `z180`, `z280`, `zwasser` usw.) |
    | `type: custom:pebs-vorsorge-karte` | peBs Erbe & Vorsorge | Checkliste, Erbfolge, Erbschaftsteuer-Rechner, Schritte im Erbfall |
-   | `type: custom:pebs-paperless-ordnung-karte` | peBs Paperless-Ordnung | Paperless durchgezählt, Befunde, Aufräumvorschläge |
 
-   Bis 1.10 waren Erbe & Vorsorge und Ordnung Tabs der Haus-Karte; `tab: vorsorge` bzw. `tab: ordnung` an der
-   Haus-Karte zeigt seit 1.11 die jeweilige eigene Karte.
+   Bis 1.10 war Erbe & Vorsorge ein Tab der Haus-Karte; `tab: vorsorge` an der Haus-Karte zeigt seit 1.11 die eigene
+   Karte.
 
 Voraussetzungen je nach Quelle: Integration **Paperless-ngx**, **WebDAV** (z. B. Synology Drive), **IMAP**,
 Energie-Dashboard mit Langzeitstatistik. Börsenpreise kommen von Energy-Charts (Fraunhofer ISE, CC BY 4.0).
@@ -145,7 +114,7 @@ Energie-Dashboard mit Langzeitstatistik. Börsenpreise kommen von Energy-Charts 
 | `sensor.pebs_strom_wasser_grundsteuer_jahr` | Grundsteuer im Jahr |
 | `sensor.pebs_strom_wasser_hauskosten_monat` | laufende Hauskosten pro Monat |
 | `sensor.pebs_strom_wasser_sparpotenzial` | Summe der bezifferten Hinweise |
-| `sensor.pebs_strom_wasser_offene_hinweise` | offene Hinweise rund ums Haus (Attribute: `wichtig`, `titel`, getrennt `erbe_vorsorge` und `paperless_ordnung`) |
+| `sensor.pebs_strom_wasser_offene_hinweise` | offene Hinweise rund ums Haus (Attribute: `wichtig`, `titel`, getrennt `erbe_vorsorge`) |
 | `sensor.pebs_strom_wasser_naechste_frist` / `_vorsorge` / `_status` | Überblick, Vorsorge-Stand (Attribut `offene_hinweise`) |
 | `sensor.pebs_strom_wasser_tarif_check` | Ergebnis des Tarif-Checks (ab 1.30.0; Attribute: bestes Angebot, Ersparnis, dynamischer Tarif, Wechsel ab) |
 | `button.pebs_strom_wasser_aktualisieren` | Dokumente, Mails und Preise jetzt neu holen |
@@ -153,19 +122,12 @@ Energie-Dashboard mit Langzeitstatistik. Börsenpreise kommen von Energy-Charts 
 
 ## Dienste
 
-`aktualisieren` (holt von Hand auch die Paperless-Übersicht neu, sonst einmal am Tag), `daten` (komplettes Ergebnis als Antwort; mit `bereich`, z. B. `ordnung`, nur diesen Teil – je
-Befund mit allen Dokumenten in `dokumente`), `tarif_eintragen`, `zaehlerstand_eintragen`,
+`aktualisieren`, `daten` (komplettes Ergebnis als Antwort; mit `bereich`, z. B. `tarifcheck`, nur diesen Teil), `tarif_eintragen`, `zaehlerstand_eintragen`,
 `abrechnung_eintragen` (Strom, Wasser, Gas, Einspeisung), `grundsteuer_eintragen` (auch: Finanzguru-Abbuchung einem
 Objekt zuordnen), `hinweis_beantworten` (ab 1.26.0 mit den Zuständen von „Zu tun“ im peBs Assistenten: offen, zu_pruefen,
 zu_klaeren, wartet, spaeter mit Tag, erledigt, hat_sich_erledigt, abgelehnt, ignoriert, notiz), `eintrag_erledigt`
 (ab 1.27.0, ruft der peBs Assistent auf: Claude hakt einen Hinweis ab, wenn du in der Rückfrage sagst, dass er für
 dich erledigt ist – mit `rueckgaengig` wieder wie davor), `checkliste_setzen`, `probelauf` (Text testweise auslesen),
-`paperless_zusammenfuehren` (fast gleiche Korrespondenten, Dokumenttypen oder Tags zusammenführen: `art`
-`korrespondent`/`typ`/`tag`, `von` eine oder mehrere Schreibweisen, `nach` der Eintrag, der bleibt – Name oder
-Kennung wie `#12` –, `probelauf` zeigt nur, was passieren würde; nur für Administratoren), `paperless_pruefen`
-(Paperless-Übersicht neu lesen und die Befunde sofort neu zählen, ab 1.15.0), `paperless_aufraeumen` (ab 1.15.0, nur
-für Administratoren: unbenutzte Tags/Typen `pruefen`, `loeschen` – einzeln mit `art` tag/typ und `id` oder `alle` –,
-`behalten`, `nicht_behalten`, `wiederherstellen`; Dokumente eines Befunds `ausnehmen` bzw. `einbeziehen`),
 `tarifcheck_eintragen` (ab 1.30.0, nur für Administratoren: Recherche der Woche – `angebote` fest, variabel oder
 dynamisch, `rahmen` mit örtlichen Netzentgelten je Jahr, Grundversorgung, Terminmarkt und § 14a Modul 3, `notiz`,
 `quellen`; ohne `angebote` bleiben die bisherigen stehen; ab 1.30.1 sofort gespeichert und im Hintergrund neu
@@ -175,9 +137,7 @@ gerechnet, das Ergebnis danach mit `daten` lesen), `tarifcheck_einstellen` (ab 1
 ## Datenschutz
 
 Alles bleibt in Home Assistant (`.storage/pebs_strom_wasser.*`). Gespeichert werden die ausgelesenen Fakten, nicht
-die Dokumenttexte. Paperless, WebDAV und IMAP werden nur gelesen (Mails mit `BODY.PEEK`) – Ausnahmen sind das
-Zusammenführen und das Löschen unbenutzter Tags und Typen in der Paperless-Ordnung, die nur auf ausdrücklichen Wunsch
-(Knopf und Rückfrage) in Paperless schreiben; die Aufträge an Claude trägt peBs Assistent ein. Die Integration
+die Dokumenttexte. Paperless, WebDAV und IMAP werden nur gelesen (Mails mit `BODY.PEEK`). Die Integration
 speichert keine Zugangsdaten, sondern nutzt die vorhandenen Integrationen. Vorsorgedokumente werden nur an Titel und
 Überschrift erkannt, ihr Inhalt wird nicht ausgewertet. Vom Finanzguru-Export wird nur die Auswertung gespeichert
 (Summen, Raten, Anbieter), keine einzelnen Buchungen; IBANs und Kontonummern werden gar nicht erst gelesen. Das

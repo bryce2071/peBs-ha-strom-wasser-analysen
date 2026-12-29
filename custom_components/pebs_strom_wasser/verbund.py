@@ -16,7 +16,7 @@ from typing import Any
 from . import hinweise as hinw
 
 QUELLE_NAME = "peBs Strom & Wasser"
-KARTEN = {"ordnung": "custom:pebs-paperless-ordnung-karte", "vorsorge": "custom:pebs-vorsorge-karte"}
+KARTEN = {"vorsorge": "custom:pebs-vorsorge-karte"}
 KARTE = "custom:pebs-strom-wasser-karte"
 STATUS = ("offen", "erledigt", "ignoriert", "spaeter")
 MAX_DOKUMENTE = 10

@@ -1,70 +1,13 @@
 /* peBs Strom & Wasser – Karten (werden von der Integration ausgeliefert, keine Dashboard-Ressource nötig)
  * custom:pebs-strom-wasser-karte – rund ums Haus: Überblick, Strom, Heizung & PV, Wasser, Grundsteuer & Abgaben, Fristen.
  * custom:pebs-vorsorge-karte – Erbe & Vorsorge (eigene Karte ab 1.11.0, vorher ein Bereich der Haus-Karte).
- * custom:pebs-paperless-ordnung-karte – Paperless-Ordnung (eigene Karte ab 1.11.0, vorher Bereich „Ordnung“).
- * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
+ * Die Paperless-Ordnung gehört seit 2.0.0 zum peBs Assistenten.
+ * Beide holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.34.0";
+const VERSION = "2.0.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
-const ASSISTENT = "pebs_assistent";
-// Paperless aufräumen lassen (ab 1.15.0): was Claude je Befund erledigt – Rückfrage vor dem Start
-const PL_FRAGE = {
-  tags: (n) => `Claude vergibt ${n} Dokument${n === 1 ? "" : "en"} passende Tags – nur vorhandene, es kommt nur etwas dazu. Neue Tags schlägt Claude nur vor; die legst du hier mit „Übernehmen“ an.`,
-  korrespondent: (n) => `Claude ordnet ${n} Dokument${n === 1 ? "" : "en"} den Absender zu – vorhandene Korrespondenten zuerst, neue nur bei eindeutigem Absender (mit Zuweisung „Automatisch“). Nichts wird überschrieben; eigene Fotos oder Notizen ohne Absender schlägt Claude zum „So lassen“ vor.`,
-  dokumenttyp: (n) => `Claude ordnet ${n} Dokument${n === 1 ? "" : "en"} einen vorhandenen Dokumenttyp zu. Nichts wird überschrieben; neue Typen schlägt Claude nur vor.`,
-  titel: (n) => `Claude gibt ${n} Dokument${n === 1 ? "" : "en"} einen sprechenden Titel (Absender, Art, Zeitraum).`,
-  datum: (n) => `Claude liest bei ${n} Dokument${n === 1 ? "" : "en"} das Ausstellungsdatum aus dem Text und trägt es ein, wenn es eindeutig ist.`,
-  posteingang: (n) => `Claude ergänzt bei ${n} Dokument${n === 1 ? "" : "en"} im Posteingang, was fehlt (Korrespondent, Typ, Tags, Titel). Vorhandenes bleibt; danach nimmt Home Assistant sie von selbst aus dem Posteingang.`,
-  doppel: (n) => `Claude vergleicht ${n} Gruppe${n === 1 ? "" : "n"} möglicher Doppel am Inhalt und schlägt vor, welches Dokument bleibt. Gelöscht wird erst, wenn du hier „Übernehmen“ drückst.`,
-};
-const PL_OFFEN = ["geplant", "faellig", "laeuft"];
-// Von Hand zuordnen (ab 1.16.0, Dokumenttypen ab 1.17.0): Befund-Aktion → was die Karte selbst zuordnen lässt
-// (pebs_assistent.paperless_auftrag mit aktion zuordnen, ab peBs Assistent 1.44.0). feld = Feld im Dienst, namen = Liste
-// aus pebs_assistent.paperless_liste (namen: true); akk/dem für die Texte („einen …“, „… zuordnen“).
-const PL_HAND = {
-  korrespondent: { wort: "Korrespondent", akk: "Korrespondenten", dem: "dem Korrespondenten", mehrzahl: "Korrespondenten", feld: "korrespondent", namen: "korrespondenten", icon: "mdi:account-arrow-right-outline" },
-  dokumenttyp: { wort: "Dokumenttyp", akk: "Dokumenttyp", dem: "dem Dokumenttyp", mehrzahl: "Dokumenttypen", feld: "dokumenttyp", namen: "dokumenttypen", icon: "mdi:file-document-edit-outline" },
-};
-// Namen vergleichen wie der Assistent (logik._norm) – und für die Suche zusätzlich ohne Umlaute
-const plNorm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9äöüß]+/g, " ").trim();
-const plFalt = (s) => plNorm(s).replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
-// Treffer für die Suche: gleich, beginnt so, Wortanfang, enthält, ohne Leerzeichen, alle Wörter – dann die meisten Dokumente
-const plSuchen = (liste, text) => {
-  const q = plFalt(text);
-  if (!q) return [];
-  const qk = q.replace(/ /g, "");
-  const woerter = q.split(" ");
-  const bewertet = [];
-  for (const x of liste || []) {
-    const n = plFalt(x.name);
-    let rang = -1;
-    if (n === q) rang = 0;
-    else if (n.startsWith(q)) rang = 1;
-    else if (` ${n}`.includes(` ${q}`)) rang = 2;
-    else if (n.includes(q)) rang = 3;
-    else if (qk.length >= 3 && n.replace(/ /g, "").includes(qk)) rang = 4;
-    else if (woerter.length > 1 && woerter.every((w) => n.includes(w))) rang = 5;
-    if (rang >= 0) bewertet.push([rang, x]);
-  }
-  return bewertet.sort((a, b) => a[0] - b[0] || (b[1].anzahl || 0) - (a[1].anzahl || 0) || String(a[1].name).localeCompare(String(b[1].name), "de")).map((e) => e[1]);
-};
-// Auftragstexte aus peBs Assistent (paperless_regeln.AUFGABEN) → so heißen sie, wenn alles erledigt ist (ab 1.32.1).
-// „Tags vergeben“ und „Sprechende Titel vergeben“ passen für beides.
-// Zeile mit ✓/✗ je Dokument (Posteingang ab 1.33.0, fertige Aufträge ab 1.34.0); gut: true | false | null (läuft) | "info"
-const E_PUNKT = (gut, text) => (gut === "info" ? `<li class="info"><ha-icon icon="mdi:information-outline"></ha-icon><span>${text}</span></li>` : `<li class="${gut === null ? "offen" : gut ? "gut" : "fehlt"}"><ha-icon icon="${gut === null ? "mdi:progress-clock" : gut ? "mdi:check" : "mdi:close"}"></ha-icon><span>${text}</span></li>`);
-// Tags ohne inhaltliche Aussage (wie ordnung.STATUS_TAGS, dazu der Posteingangs-Tag)
-const E_STATUS_TAGS = ["_neu", "_todo", "ha-import", "bezahlt"];
-// Belege, die bewusst nicht in peBs Einkäufe gehen (logik.EINKAUF_ANLEITUNG im Assistenten) – leer = müsste dort sein
-const keinEinkauf = (d) => {
-  const text = `${(d.tags || []).join(" ")} ${d.titel}`;
-  if (/restaurant|imbiss|caf[eé]|gasth(aus|of)|pizzeria/i.test(text)) return "Nicht in Einkäufe: Restaurant- und Imbissbelege gehen dort bisher nicht hin";
-  if (/tanken|tankquittung|tankbeleg/i.test(text)) return "Nicht in Einkäufe: Tankbelege gehen ins Fahrtenbuch";
-  return /quittung/i.test(d.titel) && !/kassen(bon|zettel)/i.test(`${d.typ} ${d.titel}`) ? "Nicht in Einkäufe: als Quittung erkannt, nicht als Kassenzettel" : "";
-};
-const PL_FERTIG = { "Posteingang abarbeiten": "Posteingang abgearbeitet", "Korrespondenten zuordnen": "Korrespondenten zugeordnet", "Dokumenttypen zuordnen": "Dokumenttypen zugeordnet", "Ausstellungsdatum prüfen": "Ausstellungsdatum geprüft", "Mögliche Doppel prüfen": "Mögliche Doppel geprüft" };
-const BEFUND_NAMEN = { ordnung_posteingang: "Dokumente im Posteingang", ordnung_unplausibel: "Unplausibles Ausstellungsdatum", ordnung_dateiname: "Titel sieht aus wie ein Dateiname", ordnung_doppelt: "Mögliche Doppel", ordnung_ohne_typ: "Ohne Dokumenttyp", ordnung_ohne_korr: "Ohne Korrespondent", ordnung_ohne_tag: "Ohne Tag" };
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
 
 // Feste Farbe je Sache (Farbe folgt der Bedeutung, nie dem Rang)
@@ -98,9 +41,9 @@ const statusWahl = (st, spaeter = "") => [
   ["noch zu tun", [...AUFGABE_STATUS.filter(([k]) => !STATUS_ABSCHLUSS.includes(k)), ["spaeter", st === "spaeter" && spaeter ? `später – ab ${tagText(spaeter)}` : "später …"]]],
   ["abschließen", AUFGABE_STATUS.filter(([k]) => STATUS_ABSCHLUSS.includes(k))],
 ].map(([titel, liste]) => `<optgroup label="${titel}">${liste.map(([k, n]) => `<option value="${k}" ${k === st ? "selected" : ""}>${n}</option>`).join("")}</optgroup>`).join("");
-const BEREICH_ICON = { strom: "mdi:lightning-bolt", tarif: "mdi:scale-balance", energie: "mdi:solar-power-variant", wasser: "mdi:water", abgaben: "mdi:home-city", vorsorge: "mdi:shield-home", ordnung: "mdi:folder-search" };
+const BEREICH_ICON = { strom: "mdi:lightning-bolt", tarif: "mdi:scale-balance", energie: "mdi:solar-power-variant", wasser: "mdi:water", abgaben: "mdi:home-city", vorsorge: "mdi:shield-home" };
 const VORSORGE_TEXT = { gefunden: "gefunden", erledigt: "erledigt", offen: "offen", nicht_relevant: "nicht relevant" };
-// Tabs der Haus-Karte. Erbe & Vorsorge und die Paperless-Ordnung haben seit 1.11.0 eigene Karten (KARTEN).
+// Tabs der Haus-Karte. Erbe & Vorsorge hat seit 1.11.0 eine eigene Karte (KARTEN).
 const TABS = [
   ["uebersicht", "Überblick", "mdi:view-dashboard-outline"], ["strom", "Strom", "mdi:lightning-bolt-outline"],
   ["tarif", "Tarif-Check", "mdi:scale-balance"],
@@ -115,7 +58,6 @@ const HAUS_BEREICHE = ["strom", "energie", "wasser", "abgaben", "tarif"];
 const KARTEN = {
   haus: { titel: "Strom, Wasser &amp; Haus" },
   vorsorge: { titel: "Erbe &amp; Vorsorge", tab: "vorsorge" },
-  ordnung: { titel: "Paperless-Ordnung", tab: "ordnung" },
 };
 // Zähler-Tabs (ab 1.21.0): Wörter, Farbe und Sparte je Zählwerk
 const ZAEHLER = {
@@ -2745,22 +2687,18 @@ class PebsStromWasserKarte extends HTMLElement {
     this._fehler = null;
     this._breite = 600;
     this._rechner = {};
-    // „Von Hand zuordnen“ (ab 1.16.0): Häkchen, Filter, Suche und Trefferliste ändern nur ihren Teil der Karte
-    this.shadowRoot.addEventListener("change", (ev) => this._plHandAenderung(ev));
-    this.shadowRoot.addEventListener("input", (ev) => this._plHandEingabe(ev));
-    this.shadowRoot.addEventListener("click", (ev) => this._plHandKlick(ev));
   }
 
   static getStubConfig() { return {}; }
 
-  // Welche der drei Karten (KARTEN): Die Karten „Erbe & Vorsorge“ und „Paperless-Ordnung“ legen es fest. Bei der
-  // Haus-Karte führen die alten Einstellungen „tab: vorsorge“ bzw. „tab: ordnung“ (bis 1.10) ebenfalls dorthin.
+  // Welche der beiden Karten (KARTEN): „Erbe & Vorsorge“ legt es fest. Bei der Haus-Karte führt die alte Einstellung
+  // „tab: vorsorge“ (bis 1.10) ebenfalls dorthin.
   static get KARTE() { return "haus"; }
 
   setConfig(config) {
     this._config = config || {};
     const fest = this.constructor.KARTE;
-    const alt = ["vorsorge", "ordnung"].includes(this._config.tab) ? this._config.tab : null;
+    const alt = ["vorsorge"].includes(this._config.tab) ? this._config.tab : null;
     this._karte = KARTEN[fest] && fest !== "haus" ? fest : alt || "haus";
     const hausTab = (t) => TABS.some(([k]) => k === t);
     if (this._karte !== "haus") this._tab = KARTEN[this._karte].tab;
@@ -2768,7 +2706,7 @@ class PebsStromWasserKarte extends HTMLElement {
     else if (!hausTab(this._tab)) this._tab = "uebersicht";
   }
 
-  get _haus() { return this._karte !== "vorsorge" && this._karte !== "ordnung"; }
+  get _haus() { return this._karte !== "vorsorge"; }
 
   getCardSize() { return 14; }
 
@@ -2813,10 +2751,6 @@ class PebsStromWasserKarte extends HTMLElement {
     if (!id || !this._d) return;
     this._sprung = null;
     const h = (this._d.hinweise || []).find((x) => x.id === id);
-    if (h && h.bereich === "ordnung" && !h.offen) { // zugeklappter Bereich der Paperless-Ordnung (ab 1.32.0)
-      (this._hBereich = this._hBereich || new Set()).add(h.antwort?.status === "spaeter" ? "pl-spaeter" : "pl-erledigt");
-      this._render();
-    }
     if (h && HAUS_BEREICHE.includes(h.bereich) && TABS.some(([k]) => k === h.bereich)) { this._tab = h.bereich; this._render(); }
     const ziel = [...this.shadowRoot.querySelectorAll("[data-hinweis-id]")].find((x) => x.dataset.hinweisId === id);
     if (!ziel) return;
@@ -2864,9 +2798,6 @@ class PebsStromWasserKarte extends HTMLElement {
       const r = await this._hass.callWS({ type: "call_service", domain: DOMAIN, service: "daten", service_data: {}, return_response: true });
       this._d = r.response || r;
       this._fehler = null;
-      this._plHandAufraeumen();
-      if (this._karte === "ordnung") this._plFragenLaden(); // Aufträge an Claude (ab 1.15.0), läuft nebenher
-      if (this._karte === "ordnung") this._eingangLaden(); // Stand je Dokument im Posteingang (ab 1.33.0)
     } catch (err) {
       this._fehler = err?.message || String(err);
     }
@@ -2910,7 +2841,6 @@ class PebsStromWasserKarte extends HTMLElement {
 
   _render() {
     if (this._mk.halten(() => this._render())) return;
-    if (this._plHandTippt()) return; // wird gerade getippt: nach dem Verlassen des Felds
     const d = this._d;
     const status = this._hass?.states[STATUS_SENSOR];
     let inhalt;
@@ -2919,7 +2849,7 @@ class PebsStromWasserKarte extends HTMLElement {
     else {
       try { inhalt = this[`_tab_${this._tab}`]?.() ?? ""; } catch (err) { inhalt = `<div class="leer">Anzeige fehlgeschlagen: ${esc(err?.message || err)}</div>`; }
     }
-    // Nur die Haus-Karte hat Tabs (und den Druck der Übersicht); Erbe & Vorsorge und Paperless-Ordnung zeigen nur ihren Bereich
+    // Nur die Haus-Karte hat Tabs (und den Druck der Übersicht); Erbe & Vorsorge zeigt nur ihren Bereich
     const haus = this._haus;
     const tabs = haus ? TABS.map(([k, t, i]) => `<button class="tab ${k === this._tab ? "an" : ""}" data-tab="${k}"><ha-icon icon="${i}"></ha-icon><span>${t}</span>${this._offeneHinweise(k).length ? `<span class="g-zahl" title="${this._offeneHinweise(k).length} offen">${this._offeneHinweise(k).length}</span>` : ""}${PebsWeitergeben.claudeZahl(this, PebsWeitergeben.claudeReiter(this, HERKUNFT, k))}</button>`).join("") : "";
     const zustand = status?.state || "–";
@@ -2940,7 +2870,7 @@ class PebsStromWasserKarte extends HTMLElement {
         <div class="meldung" hidden></div>
         <div class="inhalt">${d && d.kennzahlen ? this._hilfeTab(this._tab) + this._summeOben() : ""}${inhalt}</div>
         <div class="tooltip" hidden></div>
-        <div class="fuss">${{ vorsorge: "Sachliche Übersicht mit Quellen – keine Rechts- oder Steuerberatung", ordnung: "Gezählt und gelesen – in Paperless geändert wird nur auf deinen Knopfdruck: Zusammenführen, Löschen, Zuordnen, Aufträge an Claude" }[this._karte] || "Sachliche Übersicht mit Quellen – keine Rechts-, Steuer- oder Energieberatung"} · peBs Strom &amp; Wasser v${VERSION}</div>
+        <div class="fuss">${{ vorsorge: "Sachliche Übersicht mit Quellen – keine Rechts- oder Steuerberatung" }[this._karte] || "Sachliche Übersicht mit Quellen – keine Rechts-, Steuer- oder Energieberatung"} · peBs Strom &amp; Wasser v${VERSION}</div>
       </ha-card>`;
     this._verdrahten();
     this._meldungZeigen();
@@ -2973,16 +2903,16 @@ class PebsStromWasserKarte extends HTMLElement {
   }
 
   _hilfeAllgemein() {
-    // Bedienung – gleich in allen drei Karten
+    // Bedienung – gleich in beiden Karten
     const bedienung = [
-      "<b>Fragen an Claude als orange Zahl (neu in 1.28):</b> Hast du über „Claude fragen“ etwas gefragt (oder Claude in der Paperless-Ordnung aufräumen lassen), steht eine orange Zahl mit Sprechblase am Eintrag, am Bereich und am Reiter, an dem du gefragt hast – genauso links im Menü und oben am Tab. Sie zählt vom Absenden, bis du die Antwort gesehen hast. Grau ist sie, wenn „Fragen an Claude“ im Balken über der Karte nicht mitzählt.",
+      "<b>Fragen an Claude als orange Zahl (neu in 1.28):</b> Hast du über „Claude fragen“ etwas gefragt, steht eine orange Zahl mit Sprechblase am Eintrag, am Bereich und am Reiter, an dem du gefragt hast – genauso links im Menü und oben am Tab. Sie zählt vom Absenden, bis du die Antwort gesehen hast. Grau ist sie, wenn „Fragen an Claude“ im Balken über der Karte nicht mitzählt.",
       "<b>Dazu in anderen Integrationen (neu in 1.20):</b> Unter jedem Hinweis steht zugeklappt „Dazu in anderen Integrationen: …“, wenn die Zentrale im peBs Assistenten (ab 1.69) etwas dazu findet – Abbuchungen des Stromlieferanten in peBs Kontoauszüge, Dokumente, Claude-Fragen und Aufgaben. Antippen zeigt alles, „Öffnen“ springt hin. Abhaken gilt über die Zentrale auch für die Claude-Fragen und Aufgaben (aus „Als Aufgabe“), die aus dem Hinweis entstanden sind; „offen“ in der Auswahl öffnet sie wieder.",
-      "<b>Hinweise abhaken wie „Zu tun“ (neu in 1.26):</b> Vor jedem Hinweis (und jedem wichtigen Befund der Paperless-Ordnung) steht ein Kreis – antippen hakt ihn als erledigt ab, noch einmal antippen öffnet ihn wieder. Darunter die Auswahl wie im peBs Assistenten: <i>offen</i>, <i>zu prüfen</i>, <i>zu klären</i>, <i>wartet auf Antwort</i> und <i>später …</i> (morgen, in 3 Tagen, 1 Woche, 2 Wochen, 1 Monat oder ein eigener Tag), zum Abschließen <i>erledigt</i>, <i>nichts zu tun</i>, <i>nein – mache ich nicht</i> und <i>ignoriert</i>. Nach jeder Änderung steht oben <b>Rückgängig</b>. Zurückgestellte stehen zugeklappt unter „Zurückgestellt“ und kommen am gewählten Tag mit „wieder da“ zurück; Abgeschlossenes steht zugeklappt unter „Erledigt“. Mit zählen nur offene Hinweise (auch „zu prüfen“, „zu klären“, „wartet auf Antwort“). Die Notiz bleibt wie bisher, frühere Antworten gelten weiter.",
+      "<b>Hinweise abhaken wie „Zu tun“ (neu in 1.26):</b> Vor jedem Hinweis steht ein Kreis – antippen hakt ihn als erledigt ab, noch einmal antippen öffnet ihn wieder. Darunter die Auswahl wie im peBs Assistenten: <i>offen</i>, <i>zu prüfen</i>, <i>zu klären</i>, <i>wartet auf Antwort</i> und <i>später …</i> (morgen, in 3 Tagen, 1 Woche, 2 Wochen, 1 Monat oder ein eigener Tag), zum Abschließen <i>erledigt</i>, <i>nichts zu tun</i>, <i>nein – mache ich nicht</i> und <i>ignoriert</i>. Nach jeder Änderung steht oben <b>Rückgängig</b>. Zurückgestellte stehen zugeklappt unter „Zurückgestellt“ und kommen am gewählten Tag mit „wieder da“ zurück; Abgeschlossenes steht zugeklappt unter „Erledigt“. Mit zählen nur offene Hinweise (auch „zu prüfen“, „zu klären“, „wartet auf Antwort“). Die Notiz bleibt wie bisher, frühere Antworten gelten weiter.",
       "<b>Speichern:</b> Der gedrückte Knopf blinkt „Wird gespeichert …“ und zeigt danach „✓ Gespeichert“ – klappt es nicht, steht dort rot „✗ Nicht gespeichert“ mit dem Grund darunter. Klappt das Eingabefeld nach dem Speichern zu, steht der Stand an seiner Überschrift.",
       "<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, aktualisiert sich die Karte nicht, damit die Markierung bleibt; danach holt sie es nach. In Diagrammen zeigt ein Tipp auf einen Balken, Punkt oder ein Stück die Werte in einem Zettel: Er bleibt stehen, bis du daneben tippst, lässt sich markieren und hat „Kopieren“ für alles.",
       "<b>✕ zum Leeren:</b> Steht in einem Such- oder Eingabefeld etwas, zeigt es rechts ein ✕ – in Suchfeldern immer, in den anderen Feldern, während du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld; ein Suchfeld leert sich, ohne dass die Tastatur aufgeht. Strg+Z holt den Text gleich danach zurück. Datum und Uhrzeit haben kein ✕.",
       "<b>Zuletzt aktualisiert (neu in 1.25):</b> Beim ⟳ steht immer mit Datum und Uhrzeit, wann die Daten zuletzt geholt wurden. Drückst du darauf, dreht es sich, bis es fertig ist – danach steht dort die neue Zeit.",
-      "<b>Aktualisieren:</b> Drückst du oben „Aktualisieren“, dreht sich das ⟳ und ein Lichtstreifen läuft über den Knopf („Wird aktualisiert …“), bis Dokumente, Mails und Preise neu geholt sind – dazu die Paperless-Übersicht der Paperless-Ordnung (ohne den Knopf nur einmal am Tag). Danach steht dort kurz „Aktualisiert“ mit ✓ (grün) – klappt es nicht, „Nicht aktualisiert“ (rot) mit dem Grund darunter. Holt die Integration gerade von selbst neue Daten (Zeitplan), dreht sich der Knopf ebenfalls.",
+      "<b>Aktualisieren:</b> Drückst du oben „Aktualisieren“, dreht sich das ⟳ und ein Lichtstreifen läuft über den Knopf („Wird aktualisiert …“), bis Dokumente, Mails und Preise neu geholt sind. Danach steht dort kurz „Aktualisiert“ mit ✓ (grün) – klappt es nicht, „Nicht aktualisiert“ (rot) mit dem Grund darunter. Holt die Integration gerade von selbst neue Daten (Zeitplan), dreht sich der Knopf ebenfalls.",
     ];
     const weitergeben = (wo) => `<b>Weitergeben und fragen:</b> ${wo} stehen <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>. Teilen schickt den Text an eine App (in der Android-App von Home Assistant „Teilen mit …“, dort „Nur einmal“ wählen), Als Aufgabe öffnet das Formular von peBs Familienaufgaben vorausgefüllt (danach steht „Als Aufgabe angelegt: …“ auf jedem Gerät – ab peBs Familienaufgaben 1.13.0; erledigt mit „erledigt“ dahinter, gelöscht ohne Hinweis), Claude fragen schickt die Frage samt Text an den peBs Assistenten – die Antwort steht darunter. Unter der letzten Antwort von Claude steht <b>Antworten</b> (neu in 1.19): Das Feld öffnet sich genau dort, und Claude sieht beim Antworten seine Antwort davor. <b>Claude hakt mit ab (neu in 1.27):</b> Fragst du Claude zu einem Hinweis, der noch nicht abgeschlossen ist, und schreibst, dass er für dich erledigt oder in Ordnung ist, hakt Claude ihn selbst ab – unter der Antwort steht, was abgehakt wurde, mit „Rückgängig“ (dann steht der Hinweis wieder wie davor, auch mit „zu prüfen“ oder „später“); am Hinweis steht „erledigt · von Claude“ und deine Antwort als Notiz.`;
     const quelleDaten = "Die Daten kommen aus der Integration peBs Strom &amp; Wasser, die auch die Karte „Strom, Wasser &amp; Haus“ füllt – „Aktualisieren“ holt dort alles neu, für alle Karten.";
@@ -3000,19 +2930,6 @@ class PebsStromWasserKarte extends HTMLElement {
         "<b>Ansicht bleibt stehen (neu in 1.18):</b> Was du antippst, bleibt an seiner Stelle auf dem Bildschirm – auch wenn die Karte neu zeichnet oder kurz lädt. Verschwindet es (etwa weil es erledigt ist), rückt das Nächste an seinen Platz. Aufgeklapptes rollt nur so weit ins Bild, dass sein Anfang zu sehen ist – nie mehr von selbst ganz nach oben. Sobald du selbst rollst, hält die Karte nichts mehr fest.",
       ]);
     }
-    if (this._karte === "ordnung") {
-      return this._hilfe("allgemein", "Wichtig zu wissen", [
-        "<b>Im peBs Assistenten korrigieren</b> (neu in 1.24): Dort steht unter jedem Dokument „Verarbeitet und weitergeleitet an“. „Gehört nicht zu Strom &amp; Wasser“ lässt ein Dokument hier nicht mehr zählen. Rückgängig geht an derselben Stelle.",
-        "<b>Nach einem Neustart (neu in 1.21.2):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
-        "<b>Verbindung getrennt (neu in 1.28.2):</b> Bricht die Verbindung zur NAS oder zu Paperless ab, wird es gleich noch zweimal versucht. Klappt es auch dann nicht, holt die Integration zehn Minuten später von selbst alles noch einmal, höchstens dreimal.",
-        "Gezählt werden nur die Metadaten in Paperless-ngx – Titel, Datum, Typ, Korrespondent und Tags –, einmal am Tag beim Abruf (Einstellung „Paperless-Ordnung auswerten“ von peBs Strom &amp; Wasser). Inhalte werden nicht gelesen; auch „Zugangsdaten als Dokument“ wird nur am Titel erkannt.",
-        "In Paperless geändert wird nur auf deinen Knopfdruck: <b>Zusammenführen</b> fast gleicher Einträge, <b>Löschen</b> unbenutzter Tags und Typen, die <b>Aufträge an Claude</b> („Claude: Tags vergeben“ usw., ab 1.15) und <b>Von Hand zuordnen</b> (ab 1.16). Claude entscheidet dabei nur – eingetragen wird vom peBs Assistenten, geprüft: Tags nur dazu, nichts überschreiben. Die Dokumente unter einem Befund öffnen sich in Paperless.",
-        quelleDaten,
-        ...bedienung,
-        weitergeben("Unter jedem Befund und unter den Vorschlägen"),
-        "<b>Ansicht bleibt stehen (neu in 1.18):</b> Was du antippst, bleibt an seiner Stelle auf dem Bildschirm – auch wenn die Karte neu zeichnet oder kurz lädt. Verschwindet es (etwa weil es erledigt ist), rückt das Nächste an seinen Platz. Aufgeklapptes rollt nur so weit ins Bild, dass sein Anfang zu sehen ist – nie mehr von selbst ganz nach oben. Sobald du selbst rollst, hält die Karte nichts mehr fest.",
-      ]);
-    }
     return this._hilfe("allgemein", "Wichtig zu wissen", [
       "<b>Im peBs Assistenten korrigieren</b> (neu in 1.24): Dort steht unter jedem Dokument „Verarbeitet und weitergeleitet an“. „Gehört nicht zu Strom &amp; Wasser“ lässt ein Dokument hier nicht mehr zählen. Rückgängig geht an derselben Stelle.",
       "<b>Im peBs Assistenten sichtbar (neu in 1.23):</b> Klappst du dort ein Dokument auf, steht unter „Verarbeitet und weitergeleitet an“, in welchem Bereich es hier zählt – z. B. Strom · Rechnung, Wasser &amp; Abwasser oder Abgaben · Grundsteuer, bei Testament und Vollmachten Erbe &amp; Vorsorge. „Öffnen“ springt in den Reiter.",
@@ -3026,7 +2943,8 @@ class PebsStromWasserKarte extends HTMLElement {
       "Zählerstände aus Home Assistant zählen im Bereich Strom nur als Differenz seit der letzten Ablesung – welchen Zähler Home Assistant misst, spielt also keine Rolle. In den Zähler-Bereichen (1.8.0, 2.8.0, Wasserzähler) gilt der Stand des Sensors selbst, wenn er mit deinen Ablesungen übereinstimmt.",
       "<b>Zähler-Bereiche (neu in 1.21):</b> „1.8.0 Bezug“, „2.8.0 Einspeisung“ und „Wasserzähler“ zeigen alle Stände, Diagramme und eine Prognose mit mittleren Werten je Monat. Seit 1.28.1 bleibt ein geschätzter Zählerwechsel auch dann erhalten, wenn vom neuen Zähler mehrere Ablesungen da sind – vorher fehlten ab der zweiten die Jahre dazwischen.",
       "Die Integration liest nur – Paperless, Drive und Mails, ohne Markierungen zu ändern – und speichert keine Zugangsdaten.",
-      "<b>Erbe &amp; Vorsorge und Paperless-Ordnung (neu in 1.11):</b> Beides hat jetzt eine eigene Karte und einen eigenen Tab – „Erbe &amp; Vorsorge“ im Dashboard Finanzen, „Paperless-Ordnung“ im Dashboard Persönlicher Assistent. Diese Karte zeigt nur noch, was ums Haus geht: Strom, Heizung &amp; PV, Wasser, Grundsteuer &amp; Abgaben und Fristen. „Das Wichtigste jetzt“, die Kachel Sparpotenzial und der Sensor „Offene Hinweise“ zählen nur diese Hinweise; Testament, Vollmachten oder Zugangsdaten in Paperless stehen nur noch in ihrer eigenen Karte. Im Fenster „Karte hinzufügen“ heißen die beiden „peBs Erbe &amp; Vorsorge“ und „peBs Paperless-Ordnung“.",
+      "<b>Paperless-Ordnung ist umgezogen (neu in 2.0):</b> Sie gehört jetzt ganz zum peBs Assistenten (ab 1.105) und braucht diese Integration nicht mehr. Claude räumt Paperless dort von selbst auf; Fragen stehen unter „Zu tun“. Deine Haken, Notizen und „So lassen“ hat der Assistent übernommen.",
+      "<b>Erbe &amp; Vorsorge (neu in 1.11):</b> Eigene Karte und eigener Tab im Dashboard Finanzen. Diese Karte zeigt nur, was ums Haus geht; „Das Wichtigste jetzt“, die Kachel Sparpotenzial und der Sensor „Offene Hinweise“ zählen nur diese Hinweise.",
       `<b>Ordner in Synology Drive (neu in 1.10):</b> Welche Ordner gelesen werden, sagt peBs Ordnerstruktur – Strom &amp; Gas, Heizung &amp; Energie, Nebenkosten &amp; Gemeinde, Kauf &amp; Grundbuch sowie Recht &amp; Vorsorge (für die Karte Erbe &amp; Vorsorge) aus ihrer angelegten Struktur, in allen Bereichen (z. B. „Meine Dateien“ und ein gemeinsamer Ordner). Hat ein Bereich noch keine Struktur (etwa ein gemeinsamer Ordner vor dem Aufräumen), nennt peBs Ordnerstruktur dort die vorhandenen Ordner, die zu diesen Themen passen; Ordner mit unklarem Inhalt bleiben außen vor. Benennst oder verschiebst du dort einen dieser Ordner, liest diese Integration von selbst den neuen. Eigene Ordner aus den Einstellungen kommen dazu; ohne peBs Ordnerstruktur sucht sie wie bisher selbst. Ordner, die es nicht mehr gibt, werden übersprungen und oben als Meldung genannt.${this._driveOrdnerText()}`,
       "Jeder Hinweis hat eine Quelle und lässt sich als erledigt, ignoriert oder mit Notiz beantworten. Alle Fristen stehen auch im Kalender „peBs Strom &amp; Wasser Fristen“.",
       ...bedienung,
@@ -3050,7 +2968,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "<b>Zahlen führen dich hin (neu in 1.22):</b> Die orange Zahl am Tab „Strom &amp; Wasser“ verteilt sich hier auf die Reiter. Oben steht die Aufteilung („… offen = Strom + Wasser + …“), antippen öffnet den Reiter. Dort zeigt jeder farbige Bereich seine eigene Zahl und darunter genau diese Hinweise. „Das Wichtigste jetzt“ zeigt die wichtigsten sechs davon – sie zählen nicht doppelt.",
         "Kacheln für Strompreis, Stromkosten und Abschlag, Wasser, Grundsteuer, laufende Hauskosten, Sparpotenzial, Autarkie und die nächste Frist – antippen führt in den passenden Bereich.",
         "„Was kostet das Haus im Monat?“, „Das Wichtigste jetzt“, die nächsten 12 Monate und die Energie- und Wasserkosten je Jahr.",
-        "<b>Neu in 1.11:</b> Die Kachel Vorsorge ist weg; „Das Wichtigste jetzt“ und die Zahl der offenen Hinweise zeigen nur noch Hinweise rund ums Haus. Wo Erbe &amp; Vorsorge und die Paperless-Ordnung jetzt stehen, steht oben unter „Wichtig zu wissen“.",
+        "<b>Neu in 1.11:</b> Die Kachel Vorsorge ist weg; „Das Wichtigste jetzt“ und die Zahl der offenen Hinweise zeigen nur noch Hinweise rund ums Haus. Wo Erbe &amp; Vorsorge jetzt steht, steht oben unter „Wichtig zu wissen“.",
         "Das Drucker-Symbol oben druckt die Übersicht.",
         "Unter jedem Hinweis in „Das Wichtigste jetzt“: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>.",
       ],
@@ -3128,29 +3046,6 @@ class PebsStromWasserKarte extends HTMLElement {
         "Unter jedem aufgeklappten Vorsorge-Punkt und jedem Begriff: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> (Tag #Vorsorge).",
         "<b>Neu in 1.11 – eigene Karte:</b> Erbe &amp; Vorsorge war bisher ein Bereich der Karte Strom &amp; Wasser und steht jetzt für sich: Karte „peBs Erbe &amp; Vorsorge“ (<code>type: custom:pebs-vorsorge-karte</code>), im Dashboard Finanzen als eigener Tab „Erbe &amp; Vorsorge“. Die Hinweise zu Testament, Vorsorgevollmacht, Sorgerechtsverfügung und Co. stehen nur noch hier, nicht mehr in „Das Wichtigste jetzt“ von Strom &amp; Wasser. Häkchen, Notizen, Antworten und angelegte Aufgaben sind dieselben wie vorher.",
       ],
-      ordnung: [
-        "<b>Neu in 1.34 – Fakten zu jedem Dokument eines Auftrags:</b> Hat Claude einen Auftrag erledigt, steht jetzt <b>jedes Dokument einzeln</b> da, auch wenn nichts zu ändern war: Titel zum Antippen, was Claude eingetragen hat, und wie es jetzt aussieht – Absender, Dokumenttyp, Tags, Ort in Synology Drive. Bei Kassenzetteln siehst du, ob sie in <b>Einkäufe</b> angekommen sind und in welcher Kategorie jede Zeile zählt; gehört ein Beleg dort nicht hin (Tanken, Restaurant), steht der Grund dabei. <b>Fehlende Tags legt Claude jetzt selbst an</b> (z. B. „Lotto“) und setzt sie; nur wenn es schon einen ähnlichen gibt, fragt er vorher.",
-        "<b>Neu in 1.33 – Posteingang mit Fakten:</b> Jedes Dokument im Posteingang hat eine eigene Zeile. Darunter steht mit ✓ und ✗, was gesetzt ist und was fehlt (Absender, Dokumenttyp, Tag – beim Tag auch, welche Tags ähnliche Dokumente tragen, zum Antippen), wo die Datei in Synology Drive liegt und ob Aufgaben offen sind. Bei Kassenzetteln: ob er in Einkäufe angekommen ist, ob die Summe stimmt und welche Zeilen nicht lesbar waren – <b>„Zeilen mit Bild eintragen“</b> springt zum Formular mit dem Bild der Zeile. Antippen öffnet das Dokument im <b>Persönlichen Assistenten</b>, auch bei den anderen Befunden; nur was er nicht kennt, öffnet sich in Paperless.",
-        "<b>Was mit den Dokumenten passiert:</b> Sie bleiben immer in Paperless. Sind Absender, Dokumenttyp und ein inhaltlicher Tag gesetzt, verlieren sie nur die Markierung „Posteingang“ und verschwinden damit hier – das passiert jetzt auch sofort beim Prüfen. Gelöscht wird nichts; nur bestätigte Doppel kommen in den Papierkorb. Was über den Persönlichen Assistenten kam, liegt zusätzlich in Synology Drive.",
-        "<b>Neu in 1.32.1 – Erledigtes sieht erledigt aus:</b> Hinter <b>„Erledigt“</b> und „Zurückgestellt“ steht die Anzahl nur noch in Klammern, z. B. „Erledigt (3)“ – eine orange Zahl heißt immer: Hier ist noch etwas offen. Fertige Aufträge heißen auch so: <b>„Posteingang abgearbeitet“</b> statt „Posteingang abarbeiten“. Wartet noch ein Teil auf dich oder gab es Fehler, steht „teilweise erledigt“ dabei. „Teil 1 von 2“ heißt: Es waren mehr als 20 Dokumente, Claude hat sie in zwei Paketen bearbeitet.",
-        "<b>Neu in 1.32 – Offenes und Erledigtes getrennt:</b> Unter <b>„Was noch zu tun ist“</b> steht nur, was noch offen ist: offene Befunde, laufende Aufträge, neue Antworten von Claude und Vorschläge, denen dein OK fehlt. Alles andere steht ganz unten zugeklappt unter <b>„Erledigt“</b> – abgehakte Befunde, fertige Aufträge (je Auftrag eine Zeile, aufgeklappt mit Antwort, Ergebnis und „Rückgängig“), entschiedene Vorschläge, zuletzt Gelöschtes und bewusst so Gelassenes. Ist ein Auftrag nur teilweise erledigt, steht der offene Teil oben und der erledigte unten. Zurückgestelltes hat einen eigenen zugeklappten Bereich. Nichts ist mehr ausgegraut.",
-        "<b>Neu in 1.32 – Haken mit Gedächtnis:</b> Kommen nach dem Abhaken neue Dokumente zu einem Befund dazu, geht er von selbst wieder auf und zeigt „wieder offen: … neu dazugekommen“. „Ignoriert“ und „nein – mache ich nicht“ bleiben zu. Wartet zu einem abgehakten Befund noch ein Vorschlag von Claude auf dich, bleibt er oben stehen, bis du entschieden hast.",
-        "Paperless durchgezählt – je Jahr, Monat, Typ und Korrespondent – mit dem Ordnungsgrad.",
-        "<b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> unter jedem Befund und unter den Vorschlägen.",
-        "Befunde und Vorschläge: Zugangsdaten als Dokument, volle Posteingänge, unplausible Daten, Titel wie Dateinamen, mögliche Doppel, fehlende Typen, Korrespondenten oder Tags, fast gleiche Tags, Typen und Korrespondenten. Geändert wird in Paperless nur auf deinen Knopfdruck (Zusammenführen, Löschen, Zuordnen, Aufträge an Claude).",
-        "<b>Neu in 1.17 – auch für Dokumenttypen:</b> „Von Hand zuordnen“ gibt es jetzt genauso unter <b>„Ohne Dokumenttyp“</b> – mit allen Dokumenttypen aus Paperless zum Suchen; ein neuer bekommt die Zuweisung „Automatisch“, nichts wird überschrieben, „Rückgängig“ steht beim Befund. Der Befund erscheint nur, wenn es Dokumente ohne Typ gibt.",
-        "<b>Neu in 1.16 – Von Hand zuordnen:</b> Unter „Ohne Korrespondent“ steht neben „Claude: Korrespondenten zuordnen“ der Knopf <b>„Von Hand zuordnen“</b>. Er zeigt alle Dokumente des Befunds mit Häkchen: <b>1.</b> einzeln antippen oder <b>„Alle markieren“</b> – tippst du oben etwas ins Filterfeld (z. B. einen Herstellernamen), stehen nur passende Titel da, und „Alle markieren“ nimmt alle angezeigten. Wo Claude zum „So lassen“ geraten hat, steht es klein darunter; ↗ öffnet das Dokument in Paperless. <b>2.</b> Im Suchfeld darunter tippen: Es sucht unter <b>allen Korrespondenten in Paperless</b> (mit Zahl ihrer Dokumente, auch Teile eines Namens) – antippen wählt ihn, ein genau getippter Name ist gleich gewählt. Gibt es ihn noch nicht, legt <b>„… neu anlegen“</b> ihn an (Zuweisung „Automatisch“, wie in Paperless; ist er anders geschrieben schon da, wird der vorhandene genommen). „Ändern“ wählt neu. <b>3.</b> <b>„Zuordnen“</b> fragt kurz nach und lässt den peBs Assistenten eintragen (ab 1.44) – wie bei Claude wird nichts überschrieben. Die zugeordneten Dokumente bekommen ein ✓ und verschwinden gleich aus dem Befund; das Ergebnis steht als <b>„Von Hand: …“</b> beim Befund, mit <b>„Rückgängig“</b> (ein neu angelegter Korrespondent bleibt dabei in Paperless). „Auswahl schließen“ klappt alles wieder zu; Markierungen, Filter und Suche bleiben bis dahin stehen, auch wenn sich die Karte zwischendurch aktualisiert. Bewusst so gelassene Dokumente stehen nicht in der Liste – „Wieder zeigen“ (unten) holt sie zurück.",
-        "<b>Neu in 1.15 – Claude erledigt es:</b> Befunde, die sich aufräumen lassen, haben einen Knopf <b>„Claude: …“</b> – Tags vergeben, Korrespondenten oder Dokumenttypen zuordnen, Titel vergeben, Datum prüfen, Posteingang ergänzen, Doppel prüfen. Er fragt kurz nach und gibt die Dokumente des Befunds als Auftrag an den peBs Assistenten (ab 1.39; je 20 Dokumente ein Teil). Mit Sofort-Start fängt Claude gleich an, sonst beim nächsten geplanten Lauf. Darunter siehst du den Stand („Claude arbeitet daran …“), dann Claudes Antwort und was eingetragen wurde (aufklappbar, jedes Dokument mit Link). Claude entscheidet nur, eintragen tut der Assistent – geprüft: nur Dokumente des Befunds, vorhandene Namen, Tags nur dazu, nichts überschreiben, Posteingangs- und Sondertags nie. <b>Vorschläge</b> (neue Tags oder Typen, Doppel löschen) setzt erst <b>„Übernehmen“</b> um, „Verwerfen“ lässt sie fallen. Doppel kommen in den Papierkorb von Paperless (30 Tage wiederherstellbar); Tags, Notizen und fehlende Angaben gehen vorher ans behaltene Dokument, Dokumente mit Archivnummer oder vom Assistenten geführte werden nie gelöscht. <b>„Rückgängig“</b> nimmt alles zurück, was seitdem niemand von Hand geändert hat, und holt gelöschte Doppel zurück. Fertige Aufträge stehen seit 1.32 ganz unten zugeklappt unter <b>„Erledigt“</b> – mit Ergebnis und „Rückgängig“, bis du sie entfernst.",
-        "<b>Neu in 1.15 – So lassen:</b> Schlägt Claude vor, Dokumente so zu lassen (z. B. eigene Fotos ohne Absender, „Doppel“, die keine sind), nimmt <b>„So lassen“</b> sie aus dem Befund – sie zählen dort nicht mehr. Unter „Bewusst so gelassen“ (unten) holt „Wieder zeigen“ sie zurück.",
-        "<b>Neu in 1.15 – Nochmals prüfen:</b> Der Knopf über den Befunden liest nur die Paperless-Übersicht neu – schneller als „Aktualisieren“ – und zählt die Befunde sofort neu. Nach jedem Auftrag an Claude passiert das von selbst.",
-        "<b>Neu in 1.15 – unbenutzte Tags und Typen:</b> Jeder Eintrag hat <b>Löschen</b> und <b>Behalten</b>, dazu <b>Alle löschen</b>. Vor dem Löschen prüft die Integration frisch in Paperless: kein Dokument, kein Posteingangs-Tag, keine Unter-Tags, keine Ansicht, Mailregel oder kein Workflow nutzt ihn, der Zugang ist Administrator – erst dann kommt die Rückfrage. Was ein aktiver Workflow vergibt oder für einen offenen Vorschlag angelegt ist (z. B. „Grundsteuer“ und „Bescheid“, bis der erste Bescheid da ist), zählt gar nicht erst als unbenutzt. Gelöschte stehen unter „Zuletzt gelöscht“ mit „Wiederherstellen“ (Name, Farbe und Zuweisungsregel), behaltene unter „Bewusst behalten“.",
-        "<b>Neu in 1.14 – Aktualisieren holt die Paperless-Übersicht sofort:</b> Von selbst liest die Integration die Paperless-Übersicht nur einmal am Tag. Drückst du „Aktualisieren“ (oder ruft Claude den Dienst „aktualisieren“ auf), wird sie gleich neu geholt – was in Paperless erledigt ist, zum Beispiel umbenannte Titel, verschwindet dann sofort aus den Befunden.",
-        "<b>Neu in 1.13 – alle Dokumente je Befund:</b> Unter jedem Befund stehen die ersten acht Dokumente, „Alle … zeigen“ klappt den Rest auf (jeder Titel öffnet das Dokument in Paperless). Aufgeklappt gehen alle Titel auch beim Kopieren und Teilen mit. <b>Aufräumen lassen:</b> Befund kopieren oder teilen und Claude im Chat geben – Claude holt sich die vollständige Liste (Dienst „daten“ mit Bereich „ordnung“) und ändert über peBs Assistent zum Beispiel Absender und Typ (ab 1.33) oder Titel (ab 1.34). „Claude fragen“ geht an die Claude-Aufgabe des Assistenten; die darf in Paperless nichts ändern.",
-        "<b>Neu in 1.12.2 – Vorschläge mit Prüfung:</b> Jeder Vorschlag verschwindet, sobald er in Paperless erledigt ist – jetzt auch <b>Workflows</b> (ein aktiver Workflow setzt den Typ „Rechnung“) und <b>Grundsteuer</b> (ein Dokument hat den Tag „Grundsteuer“). Sind Typ „Bescheid“ und Tag „Grundsteuer“ schon angelegt, aber noch kein Bescheid da, sagt der Vorschlag genau das. Die Paperless-Übersicht wird höchstens einmal am Tag neu geholt – direkt nach dem Update einmal sofort.",
-        "<b>Neu in 1.12 – Zusammenführen:</b> Unter „Fast gleiche Tags“ und „Fast gleiche Typen oder Korrespondenten“ steht bei jeder Gruppe, welcher Eintrag bleibt – vorgeschlagen ist der mit den meisten Dokumenten, die Auswahl davor ändert das. „Zusammenführen“ fragt noch einmal nach; dann bekommen alle Dokumente der anderen Schreibweisen den Eintrag, der bleibt, und die anderen werden in Paperless gelöscht – erst, wenn kein Dokument sie mehr hat. Der Posteingangs-Tag wird nie gelöscht. Danach holt die Karte die Paperless-Übersicht sofort neu, der Befund verschwindet. Nur für Administratoren; für Automationen und Claude gibt es den Dienst <code>pebs_strom_wasser.paperless_zusammenfuehren</code> (mit Probelauf).",
-        "<b>Neu in 1.12.3 – sicherer zusammenführen:</b> „Zusammenführen“ macht zuerst einen Probelauf (blinkt „Wird geprüft …“, ändert nichts) und zeigt in der Rückfrage alles, was passiert. Dann: Unter-Tags der alten Schreibweise hängen unter den Eintrag, der bleibt (Paperless würde sie sonst mitlöschen); die Dokumente bekommen den Eintrag – Paperless 3 macht das im Hintergrund, es wird gewartet, bis alle umgestellt sind; hat der bleibende Eintrag keine Zuweisungsregel, übernimmt er die der alten Schreibweise („eines der Wörter“ und reguläre Ausdrücke werden zusammengelegt); gespeicherte Ansichten, Mailregeln und Workflows zeigen danach auf ihn. Erst ganz am Ende wird gelöscht. Klappt ein Schritt nicht, wird nichts gelöscht – ein neuer Versuch macht dort weiter. Zusammenführen geht nur, wenn der Paperless-Zugang der Paperless-ngx-Integration in Paperless Administrator ist (sonst sieht er womöglich nicht alle Dokumente).",
-        "<b>Neu in 1.11 – eigene Karte:</b> Die Paperless-Ordnung war bisher der Bereich „Ordnung“ der Karte Strom &amp; Wasser und steht jetzt für sich: Karte „peBs Paperless-Ordnung“ (<code>type: custom:pebs-paperless-ordnung-karte</code>), im Dashboard Persönlicher Assistent als eigener Tab „Paperless-Ordnung“. Die wichtigen Befunde – etwa Zugangsdaten als Dokument – stehen nicht mehr in „Das Wichtigste jetzt“ von Strom &amp; Wasser. <b>Erledigt</b>, <b>Ignorieren</b> und <b>Notiz</b> gibt es jetzt direkt unter diesen Befunden; ein erledigter oder ignorierter Befund wird blass, „Zurücksetzen“ holt ihn zurück.",
-      ],
       fristen: [
         "Alle Fristen nach Datum – Kündigung, Schlussrechnung, Raten und mehr – mit ihrer Quelle; wichtige sind hervorgehoben.",
         "Unter jeder Frist <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> – z. B. als Aufgabe mit Erinnerung anlegen. Als Aufgabe übernimmt das Datum der Frist als Frist der Aufgabe (ab peBs Familienaufgaben 1.13.0; vergangene Daten bleiben leer).",
@@ -3185,8 +3080,6 @@ class PebsStromWasserKarte extends HTMLElement {
       });
       el.addEventListener("mouseleave", () => { tip.hidden = true; });
     });
-    // „Von Hand zuordnen“: „Alle markieren“ (auch halb), Zähler und Knopf nach dem Neuzeichnen richtig setzen
-    for (const [bid, st] of Object.entries(this._plHand || {})) if (st.offen) this._plHandAuffrischen(bid);
   }
 
   async _aktion(el) {
@@ -3222,20 +3115,6 @@ class PebsStromWasserKarte extends HTMLElement {
       if (notiz) daten.notiz = notiz;
       return mitRueckmeldung("checkliste_setzen", daten);
     }
-    if (a === "zusammenfuehren") return this._zusammenfuehren(el);
-    if (a === "pl-pruefen") return this._plPruefen(el);
-    if (a === "eingang-oeffnen") return this._eingangOeffnen({ ansicht: "dokument", dokument: el.dataset.dok });
-    if (a === "eingang-bon") return this._eingangBon(el.dataset.bon);
-    if (a === "eingang-zeilen") return this._eingangOeffnen({ ansicht: "entscheiden", ziel: "pebs_einkaeufe", gruppe: "kategorie" });
-    if (a === "eingang-tag") return this._eingangTag(el);
-    if (a === "pl-claude") return this._plStarten(el);
-    if (a === "pl-auftrag") return this._plAuftrag(el);
-    if (a === "pl-weg") return this._plWeg(el);
-    if (a === "pl-so-lassen") return this._plSoLassen(el);
-    if (a === "pl-wieder") return this._plWiederZeigen(el);
-    if (a === "pl-leer") return this._plUnbenutzt(el);
-    if (a === "pl-hand-auf") return this._plHandUmschalten(el);
-    if (a === "pl-hand-zuordnen") return this._plHandZuordnen(el);
     if (a === "loeschen") {
       if (!confirm("Eintrag löschen?")) return undefined;
       return this._dienst(el.dataset.dienst, { loeschen: el.dataset.id });
@@ -3400,8 +3279,6 @@ class PebsStromWasserKarte extends HTMLElement {
   pebsReiter() { return this._tab; }
 
   _cz(...ids) { return PebsWeitergeben.claudeZahl(this, PebsWeitergeben.claudeAnzahl(this, HERKUNFT, ...ids)); }
-
-  _czMit(roh, ...ids) { return PebsWeitergeben.claudeZahl(this, PebsWeitergeben.claudeAnzahl(this, HERKUNFT, ...ids) + PebsWeitergeben.claudeOffen(this, roh)); }
 
   _hHaken(h) {
     const { s, st, zu } = this._hStand(h);
@@ -3589,7 +3466,6 @@ class PebsStromWasserKarte extends HTMLElement {
 
   _summeOben() {
     if (this._tab === "uebersicht") return this._summe(TABS.map(([k, t, i]) => ({ name: t, icon: i, ziel: k, farbe: "var(--akzent)", n: this._offeneHinweise(k).length })).filter((t) => t.n), "zu-tab");
-    if (this._tab === "ordnung") return "";
     return this._summe(this._hinweisGruppen(this._tab).map(([k, t, l]) => ({ name: t, icon: SCHWERE_ICON[k], ziel: k, farbe: STATUS_FARBE[k], n: l.length })), "zu-gruppe");
   }
 
@@ -3817,7 +3693,7 @@ class PebsStromWasserKarte extends HTMLElement {
       frist ?this._kachel("Nächste Frist", datum(frist.datum), `${esc(frist.titel)} (in ${tageBis(frist.datum)} Tagen)`, "mdi:calendar-alert", "fristen") : "",
     ].join("");
     const haus = (d.abgaben?.hauskosten?.posten || []).map((p) => ({ name: p.name, wert: p.monat, farbe: this._f({ Strom: "strom", "Wasser & Abwasser": "wasser", Grundsteuer: "steuer", Einspeisevergütung: "einspeisung", Abfall: "gas", Rundfunkbeitrag: "wp", "Haus-Versicherungen": "wallbox" }[p.name] || "steuer"), tip: `<b>${esc(p.name)}</b><br>${eur(p.monat)} im Monat<br>${eur0(p.jahr)} im Jahr<br><small>${esc(p.quelle)}</small>` }));
-    // Nur Hinweise rund ums Haus – Erbe & Vorsorge und Paperless-Ordnung haben eigene Karten (ab 1.11.0)
+    // Nur Hinweise rund ums Haus – Erbe & Vorsorge hat eine eigene Karte (ab 1.11.0)
     const alleOffen = (d.hinweise || []).filter((h) => h.offen && HAUS_BEREICHE.includes(h.bereich));
     const top = alleOffen.slice(0, 6);
     // Kosten je Jahr: Strom, Gas, Wasser (Einspeisung im Tooltip)
@@ -4534,1072 +4410,6 @@ class PebsStromWasserKarte extends HTMLElement {
     return teil;
   }
 
-  // ------------------------------------------------------------------ Tab: Ordnung (Paperless)
-
-  _tab_ordnung() {
-    const o = this._d.ordnung;
-    if (!o) return `<div class="leer">Noch keine Paperless-Übersicht – sie entsteht einmal am Tag beim Abruf (Option „Paperless-Ordnung auswerten“).</div>`;
-    const k = o.kennzahlen || {};
-    let teil = `<section class="kacheln">${this._kachel("Dokumente", fmtZahl(o.anzahl, 0), `${k.typen} Typen · ${k.tags} Tags · ${k.korrespondenten} Korrespondenten`, "mdi:file-document-multiple-outline")}
-      ${this._kachel("Ordnungsgrad", `${o.ordnungsgrad} %`, "Typ, Korrespondent und sprechender Titel", "mdi:broom")}
-      ${this._kachel("Posteingang", fmtZahl(k.posteingang, 0), "noch zu bearbeiten", "mdi:inbox")}
-      ${this._kachel("Ohne Typ / Korrespondent", `${k.ohne_typ} / ${k.ohne_korrespondent}`, `${k.ohne_tag} ohne Tag`, "mdi:tag-off-outline")}
-      ${this._kachel("Mögliche Doppel", fmtZahl(k.doppelt, 0), `${k.dateinamen} Titel wie Dateinamen`, "mdi:content-duplicate")}
-      ${k.sensibel ? this._kachel("Zugangsdaten als Dokument", fmtZahl(k.sensibel, 0), "besser in den Passwortmanager", "mdi:lock-alert-outline") : ""}</section>`;
-    const jj = o.je_jahr || [];
-    if (jj.length) teil += `<h3>Dokumente je Ausstellungsjahr</h3>${this._saeulen({ labels: jj.map((j) => j.jahr), kurz: (x) => fmtZahl(x, 0), lang: (x) => fmtZahl(x, 0), reihen: [{ name: "Dokumente", farbe: this._f("strom"), werte: jj.map((j) => j.anzahl) }] })}`;
-    const mm = o.je_monat || [];
-    if (mm.length) teil += `<h3>Neu abgelegt je Monat</h3>${this._saeulen({ labels: mm.map((m) => monat(m.monat)), hoehe: 180, kurz: (x) => fmtZahl(x, 0), lang: (x) => fmtZahl(x, 0), reihen: [{ name: "abgelegt", farbe: this._f("einspeisung"), werte: mm.map((m) => m.anzahl) }] })}`;
-    teil += `<div class="zwei"><div><h4>Häufigste Typen</h4>${this._balkenH((o.je_typ || []).slice(0, 8).map((x) => ({ name: x.name, wert: x.anzahl, farbe: x.name === "ohne Typ" ? STATUS_FARBE.info : this._f("wp") })), { kurz: (x) => fmtZahl(x, 0), breiteName: 140, halb: true })}</div>
-      <div><h4>Häufigste Korrespondenten</h4>${this._balkenH((o.je_korrespondent || []).slice(0, 8).map((x) => ({ name: x.name, wert: x.anzahl, farbe: x.name === "ohne Korrespondent" ? STATUS_FARBE.info : this._f("gas") })), { kurz: (x) => fmtZahl(x, 0), breiteName: 140, halb: true })}</div></div>`;
-    // Wichtige Befunde sind zugleich Hinweise (gleiche Kennung): abhaken wie „Zu tun“ (ab 1.26.0, vorher Erledigt und
-    // Ignorieren) und Notiz direkt am Befund (ab 1.11.0)
-    const hinweise = new Map((this._d.hinweise || []).filter((h) => h.bereich === "ordnung").map((h) => [h.id, h]));
-    // Gerade zusammengeführt (ab 1.12.3): bleibt stehen, auch wenn der Befund danach verschwindet
-    const fertig = (this._zfFertig || []).slice(0, 5);
-    const meldungen = (this._plMeldungen || []).slice(0, 5);
-    // Ab 1.32.0 getrennt: oben nur, was noch zu tun ist; Zurückgestelltes und Erledigtes je in einem zugeklappten Bereich
-    // ganz unten. Ein abgehakter Befund bleibt oben, solange dazu noch ein Vorschlag auf dich wartet.
-    const befunde = o.befunde || [];
-    const stand = (b) => { const w = hinweise.get(b.id)?.antwort; return !w ? "offen" : w.zu ? "zu" : w.status === "spaeter" ? "spaeter" : "offen"; };
-    const oben = befunde.filter((b) => stand(b) === "offen" || this._plWartet(b));
-    const spaeter = befunde.filter((b) => stand(b) === "spaeter" && !oben.includes(b));
-    const zu = befunde.filter((b) => stand(b) === "zu" && !oben.includes(b));
-    const claude = (liste) => this._czMit(liste.map((b) => `pl-${b.id}`), liste.map((b) => [`ordnung:${b.titel}`, `hinweis:${b.id}`]));
-    const meldung = (liste) => (liste.length ? `<div class="hinweis">${liste.map((t) => esc(t)).join("<br>")}</div>` : "");
-    const rest = this._plOhneBefund(o);
-    teil += `<h3>Was noch zu tun ist${claude(oben)}</h3>${this._plLeiste(o)}${meldung(fertig)}${meldung(meldungen)}
-      ${oben.map((b) => this._befund(b, hinweise.get(b.id))).join("")}${rest || (oben.length ? "" : `<div class="leer klein">Alles ordentlich.</div>`)}
-      ${(o.vorschlaege || []).length ? `<h3>Vorschläge</h3><ul class="tipps">${o.vorschlaege.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
-      ${PebsWeitergeben.knoepfe(this, { id: "ordnung:vorschlaege", titel: "Paperless aufräumen: Vorschläge", text: o.vorschlaege.map((t) => `• ${t}`).join("\n"), quelle: HERKUNFT, tags: ["Ordnung"] })}` : ""}
-      ${this._plBereich("pl-spaeter", "Zurückgestellt", "mdi:alarm-snooze", spaeter.length, claude(spaeter), () => spaeter.map((b) => this._befund(b, hinweise.get(b.id), true)).join(""))}
-      ${this._plErledigt(o, zu, hinweise, claude(zu))}`;
-    return teil;
-  }
-
-  // Ein Befund: oben mit allem, was sich tun lässt; ruhig = unter „Zurückgestellt“ und „Erledigt“ nur Dokumente und Zustand
-  _befund(b, h, ruhig = false) {
-    const zu = !!h?.antwort?.zu;
-    const neu = h?.antwort?.neu_dazu;
-    return `<div class="befund" data-key="${esc(b.id)}" data-hinweis-id="${esc(b.id)}"><div class="b-kopf">${h ? this._hHaken(h) : ""}${ruhig ? "" : this._schwere(b.schwere)}<b>${esc(b.titel)}</b>${this._czMit([`pl-${b.id}`], `ordnung:${b.titel}`, `hinweis:${b.id}`)}<span class="chip">${b.anzahl}</span>${neu && !zu ? `<span class="chip wieder">wieder offen: ${neu} neu dazugekommen</span>` : ""}${b.ausgenommen ? `<span class="klein">· ${b.ausgenommen} bewusst so gelassen</span>` : ""}</div>${ruhig ? "" : `<p>${esc(b.text)}</p>`}
-        ${zu && !ruhig ? `<div class="hinweis">Abgehakt – hier wartet aber noch etwas von Claude auf dich. Danach rutscht der Befund nach unten zu „Erledigt“.</div>` : ""}
-        ${!ruhig && this._plHandOffen(b) ? "" : this._befundDoks(b)}
-        ${!ruhig && (b.gruppen || []).length ? `<ul class="klein gruppen">${b.gruppen.map((g, i) => this._gruppe(b, g, i)).join("")}</ul>` : ""}
-        ${ruhig ? "" : `${(b.eintraege || []).length ? this._plLeer(b) : (b.namen || []).length ? `<div class="klein">${b.namen.map(esc).join(", ")}</div>` : ""}${b.aktion ? this._plKnopf(b) : ""}${this._plHandPanel(b)}${this._plPanel(b)}`}${h ? this._antwortText(h) : ""}${this._bereichWg(`ordnung:${b.titel}`, `Paperless aufräumen: ${b.titel}`, ".befund")}${h ? this._antwortKnoepfe(h) : ""}</div>`;
-  }
-
-  // Fast gleiche Einträge: Zeile mit Auswahl „… behalten“ und Knopf „Zusammenführen“ (ab 1.12.0). Vorgeschlagen wird
-  // der Eintrag mit den meisten Dokumenten. Ohne Kennungen (alte Daten) nur die Zeile.
-  _gruppe(b, g, i) {
-    const zeile = g.map((x) => `${esc(x.name)} (${x.anzahl})`).join(" ≈ ");
-    const art = g[0]?.art;
-    const ARTNAME = { korrespondent: "Korrespondent", typ: "Dokumenttyp", tag: "Tag" };
-    if (!ARTNAME[art] || g.some((x) => x.id === undefined || x.id === null)) return `<li>${zeile}</li>`;
-    const ziel = g.reduce((a, x) => (x.anzahl > a.anzahl ? x : a), g[0]);
-    const schluessel = `${b.id}:${i}`;
-    return `<li>${b.id === "ordnung_aehnliche_tags" ? "" : `${ARTNAME[art]}: `}${zeile}
-      <div class="zusammen"><select data-ziel="${esc(schluessel)}" title="Dieser Eintrag bleibt, die anderen gehen in ihm auf">${g.map((x) => `<option value="${esc(String(x.id))}"${x === ziel ? " selected" : ""}>${esc(x.name)} behalten</option>`).join("")}</select>
-      <button class="knopf flach" data-aktion="zusammenfuehren" data-gruppe="${esc(schluessel)}" data-ids="${esc(g.map((x) => x.id).join(","))}" title="Dokumente umstellen und die übrigen Schreibweisen in Paperless löschen"><ha-icon icon="mdi:call-merge"></ha-icon><span>Zusammenführen</span></button></div></li>`;
-  }
-
-  // Ab 1.12.3: erst ein Probelauf (ändert nichts) – die Rückfrage zeigt dann alles, was passiert: Dokumente, Unter-Tags,
-  // Zuweisungsregel, Ansichten, Mailregeln, Workflows und was nicht übernommen werden kann. Der Knopf zeigt den Stand
-  // („Wird geprüft …“, „Wird zusammengeführt …“, danach ✓ oder ✗ mit Grund).
-  async _zusammenfuehren(el) {
-    const schluessel = el.dataset.gruppe || "";
-    const trenn = schluessel.lastIndexOf(":");
-    const befund = (this._d.ordnung?.befunde || []).find((x) => x.id === schluessel.slice(0, trenn));
-    const g = befund?.gruppen?.[Number(schluessel.slice(trenn + 1))];
-    if (!g || !g.length) return undefined;
-    const wahl = this.shadowRoot.querySelector(`select[data-ziel="${CSS.escape(schluessel)}"]`)?.value;
-    const ziel = g.find((x) => String(x.id) === wahl) || g[0];
-    const andere = g.filter((x) => x !== ziel);
-    if (!andere.length) return undefined;
-    const daten = { art: ziel.art, von: andere.map((x) => `#${x.id}`), nach: `#${ziel.id}` };
-    const dienst = async (probelauf) => {
-      const r = await this._hass.callWS({ type: "call_service", domain: DOMAIN, service: "paperless_zusammenfuehren", service_data: { ...daten, probelauf }, return_response: true });
-      return r?.response || r || {};
-    };
-    let plan = null;
-    await this._sp.speichern(el, async () => {
-      plan = await dienst(true); // wirft bei einem Hindernis – der Grund steht dann am Knopf
-      return null; // keine ✓-Anzeige: gleich kommt die Rückfrage
-    }, { laeuft: "Wird geprüft …", fehler: "✗ Geht so nicht" });
-    if (!plan) return undefined;
-    const liste = (xs) => (xs || []).map((t) => `• ${t}`).join("\n");
-    const frage = `${andere.map((x) => `„${x.name}“`).join(" und ")} in „${ziel.name}“ zusammenführen?\n\n`
-      + `Das passiert:\n${liste(plan.schritte)}${(plan.warnungen || []).length ? `\n\nGut zu wissen:\n${liste(plan.warnungen)}` : ""}`;
-    if (!confirm(frage)) return undefined;
-    return this._sp.speichern(el, async () => {
-      const erg = await dienst(false);
-      (this._zfFertig = this._zfFertig || []).unshift(`${erg.ok ? "✓" : "✗"} ${erg.meldung || "Zusammengeführt."}`);
-      await this._laden();
-      this._meldung(erg.meldung || "Zusammengeführt.");
-      return erg.ok ? true : (erg.meldung || false);
-    }, { laeuft: "Wird zusammengeführt …", ok: "✓ Zusammengeführt", fehler: "✗ Nicht zusammengeführt" });
-  }
-
-  // Dokumente eines Befunds: die ersten 8, der Rest zum Aufklappen (ab 1.12.0 kommen alle mit, vorher nur 8 Beispiele).
-  // Aufgeklappt gehen alle Titel auch beim Kopieren und Teilen mit.
-  _befundDoks(b) {
-    const alle = (b.dokumente && b.dokumente.length ? b.dokumente : b.beispiele) || [];
-    if (!alle.length) return "";
-    if (b.id === "ordnung_posteingang" && alle[0].fehlt) return this._eingangZeilen(b, alle);
-    const dokImAssistenten = (x) => this._eingang?.dok?.[String(x.id)]?.dokument;
-    const link = (x) => (dokImAssistenten(x) ? `<button class="link" data-aktion="eingang-oeffnen" data-dok="${esc(dokImAssistenten(x))}" title="Im Persönlichen Assistenten öffnen">${esc(x.titel || x.id)}</button>`
-      : x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.titel || x.id)}</a>` : esc(x.titel || x.id));
-    const rest = alle.slice(8);
-    const fehlt = Math.max(0, (b.anzahl || 0) - alle.length);
-    const key = `ordnung-alle-${b.id}`;
-    this._offenMerken();
-    const mehr = rest.length
-      ? `<details class="b-alle" data-hilfe="${esc(key)}"${this._hilfeOffen.has(key) ? " open" : ""}><summary>Alle ${b.anzahl} zeigen (+${rest.length + fehlt})</summary>${rest.map(link).join(" · ")}${fehlt ? ` … (+${fehlt})` : ""}</details>`
-      : (fehlt ? ` … (+${fehlt})` : "");
-    return `<div class="klein">${alle.slice(0, 8).map(link).join(" · ")}${mehr}</div>`;
-  }
-
-  // ------------------------------------------------------------------ Posteingang: je Dokument eine Zeile (ab 1.33.0)
-  // Fakten statt Vermutungen: was gesetzt ist, was fehlt und warum, wo die Datei in Synology Drive liegt, offene Aufgaben
-  // (pebs_assistent.dokument_stand) und beim Kassenzettel, ob jede Zeile in peBs Einkäufe steht (pebs_einkaeufe.bon_stand).
-  // Antippen öffnet das Dokument im Persönlichen Assistenten, nicht in Paperless.
-
-  async _eingangLaden() {
-    // alle Befunde: Auch dort öffnet ein Titel das Dokument im Assistenten, wenn er es kennt
-    // ab 1.34.0 dazu die Dokumente fertiger Aufträge – mit Absender, Typ und Tags von jetzt (paperless_liste)
-    const auftrag = this._plDokIds();
-    const ids = [...new Set([...(this._d?.ordnung?.befunde || []).flatMap((b) => (b.dokumente || []).map((x) => x.id)), ...auftrag])];
-    if (!ids.length || !this._hass) return;
-    if (this._eingangLaeuft) { this._eingangNochmal = true; return; }
-    this._eingangLaeuft = true;
-    const hole = async (domain, service) => {
-      if (!this._hass.services?.[domain]?.[service]) return null;
-      try { return await this._ruf(domain, service, { paperless_ids: ids }); } catch (_err) { return null; }
-    };
-    const holeJetzt = async () => {
-      if (!auftrag.length || !this._hass.services?.[ASSISTENT]?.paperless_liste) return null;
-      try { return await this._ruf(ASSISTENT, "paperless_liste", { ids: auftrag, anzahl: 100, textlaenge: 0 }); } catch (_err) { return null; }
-    };
-    const [dok, bon, jetzt] = await Promise.all([hole(ASSISTENT, "dokument_stand"), hole("pebs_einkaeufe", "bon_stand"), holeJetzt()]);
-    this._eingangLaeuft = false;
-    if (this._eingangNochmal) { this._eingangNochmal = false; setTimeout(() => this._eingangLaden(), 0); }
-    const neu = { dok: dok?.dokumente || null, bon: bon?.bons || null, jetzt: jetzt?.dokumente ? Object.fromEntries(jetzt.dokumente.map((x) => [String(x.paperless_id), x])) : null };
-    const stand = JSON.stringify(neu);
-    if (stand === this._eingangText) return;
-    this._eingangText = stand;
-    this._eingang = neu;
-    this._render();
-  }
-
-  _eingangZeilen(b, alle) {
-    const st = this._eingang || {};
-    const punkt = E_PUNKT;
-    const WOHER = { absender_typ: "vom selben Absender und Typ", typ: "vom selben Dokumenttyp", absender: "vom selben Absender" };
-    const wartet = new Set(this._plAuftraege(b).flatMap((x) => this._plVorschlaege(x, true).flatMap(([v]) => v.dokumente || [])).map((x) => Number(x?.id ?? x?.paperless_id ?? x)));
-    return `<div class="eingang">${alle.map((d) => {
-      const dok = st.dok?.[String(d.id)];
-      const punkte = [];
-      punkte.push(d.korrespondent ? punkt(true, `Absender: ${esc(d.korrespondent)}`) : punkt(false, "Absender fehlt – es ist kein Korrespondent eingetragen"));
-      punkte.push(d.typ ? punkt(true, `Dokumenttyp: ${esc(d.typ)}`) : punkt(false, "Dokumenttyp fehlt – es ist keiner eingetragen"));
-      if ((d.tags || []).length) punkte.push(punkt(true, `Tag: ${d.tags.map(esc).join(", ")}`));
-      else {
-        const v = d.tag_auswahl;
-        const setzen = !!this._hass?.services?.pyscript?.paperless_ordnung_tags_setzen;
-        punkte.push(punkt(false, `<b>Tag fehlt</b> – es ist kein inhaltlicher Tag eingetragen${d.fehlt.length > 1 ? "" : "; nur deshalb liegt es noch hier"}.${v
-          ? ` Andere Dokumente ${WOHER[v.grund] || ""} tragen: ${v.tags.map((t) => `„${esc(t.name)}“ (${t.anzahl} von ${v.von})`).join(", ")}.${setzen ? ` Welcher passt?<div class="knoepfe klein">${v.tags.map((t) => `<button class="knopf flach" data-aktion="eingang-tag" data-pid="${esc(d.id)}" data-name="${esc(t.name)}"><ha-icon icon="mdi:tag-plus-outline"></ha-icon><span>„${esc(t.name)}“ setzen</span></button>`).join("")}</div>` : ""} Passt keiner, vergibt ihn unten „Claude: Fehlendes ergänzen“.`
-          : " Unten vergibt ihn „Claude: Fehlendes ergänzen“."}`));
-      }
-      if (wartet.has(Number(d.id))) punkte.push(punkt(null, "Vorschlag von Claude steht unten – dein OK fehlt noch"));
-      punkte.push(...this._dokOrte(d, punkt));
-      const fehlt = punkte.filter((x) => x.startsWith('<li class="fehlt"')).length;
-      const offen = punkte.filter((x) => x.startsWith('<li class="offen"')).length;
-      const urteil = fehlt ? `<span class="chip fehlt">${fehlt} offen</span>` : offen ? `<span class="chip">läuft</span>` : `<span class="chip gut">alles in Ordnung</span>`;
-      const titel = `${esc(d.titel || `Dokument ${d.id}`)}${d.datum ? ` <span class="klein">${esc(datum(d.datum))}</span>` : ""}`;
-      return `<div class="e-dok"><div class="e-kopf">${dok ? `<button class="link" data-aktion="eingang-oeffnen" data-dok="${esc(dok.dokument)}" title="Im Persönlichen Assistenten öffnen">${titel}</button>` : `<b>${titel}</b>`}${urteil}</div>
-        <ul class="klein e-punkte">${punkte.join("")}</ul>${!d.fehlt.length ? `<div class="klein">Vollständig – Home Assistant nimmt es von selbst aus dem Posteingang. Hast du es selbst dorthin zurückgelegt, bleibt es liegen.</div>` : ""}</div>`;
-    }).join("")}</div>`;
-  }
-
-  // Wo ein Dokument noch angekommen ist: Synology Drive, Aufgaben, Einkäufe (für Posteingang und fertige Aufträge)
-  _dokOrte(d, punkt) {
-    const st = this._eingang || {};
-    const dok = st.dok?.[String(d.id)];
-    const bon = st.bon?.[String(d.id)];
-    const kassenzettel = bon || /kassen(bon|zettel)|quittung/i.test(`${d.typ} ${d.titel}`);
-    const punkte = [];
-    if (st.dok) {
-      if (!dok) punkte.push(punkt("info", `Kam nicht über den Persönlichen Assistenten – er kennt es nicht und hat es nicht nach Synology Drive gelegt.${d.url ? ` <a href="${esc(d.url)}" target="_blank" rel="noopener">In Paperless ansehen</a>` : ""}`));
-      else {
-        punkte.push(dok.drive ? punkt(true, `Synology Drive${dok.einsortiert ? "" : " (noch nicht einsortiert)"}: ${esc(dok.drive)}`) : punkt(false, "Liegt nicht in Synology Drive"));
-        if (!dok.ausgewertet) punkte.push(punkt(null, "Von Claude noch nicht ausgewertet"));
-        else punkte.push(dok.aufgaben ? punkt(null, `${dok.aufgaben} offene Aufgabe${dok.aufgaben === 1 ? "" : "n"}`) : punkt(true, "Keine offenen Aufgaben"));
-      }
-    }
-    if (st.bon && kassenzettel) {
-      const nie = bon ? "" : keinEinkauf(d);
-      if (!bon && nie) punkte.push(punkt("info", nie));
-      else if (!bon) punkte.push(punkt(false, "Kassenzettel ist nicht in Einkäufe angekommen"));
-      else {
-        const u = bon.unlesbar || [];
-        const n = bon.zeilen;
-        punkte.push(bon.zaehlt ? punkt(true, `Kassenzettel in Einkäufe: ${n} Zeile${n === 1 ? "" : "n"}`) : punkt(null, "Kassenzettel in Einkäufe, zählt dort nicht mit (so eingestellt)"));
-        punkte.push(bon.stimmt ? punkt(true, `Summe stimmt: ${eur(bon.summe)}`) : punkt(false, `Summe stimmt nicht: auf dem Bon ${eur(bon.summe)}, Abweichung ${eur(bon.differenz)}`));
-        if ((bon.artikel || []).length) {
-          const auf = `<ul>${bon.artikel.map((q) => `<li>${esc(q.name)}, ${eur(q.preis)} → <b>${esc(q.kategorie)}</b></li>`).join("")}</ul><button class="link" data-aktion="eingang-bon" data-bon="${esc(bon.bon)}">Kassenzettel in Einkäufe öffnen</button>`;
-          const key = `e-art-${d.id}`; // bis 5 Zeilen gleich sichtbar, sonst zugeklappt
-          this._offenMerken();
-          punkte.push(punkt("info", bon.artikel.length <= 5 ? `So zählt es in Einkäufe:${auf}` : `<details class="pl-details" data-hilfe="${esc(key)}"${this._hilfeOffen.has(key) ? " open" : ""}><summary>So zählen die ${bon.artikel.length} Artikel in Einkäufe</summary>${auf}</details>`));
-        }
-        if (!u.length) punkte.push(punkt(true, "Jede Zeile gelesen"));
-        else punkte.push(punkt(bon.liest_neu ? null : false, `<b>${u.length} von ${n} Zeilen nicht lesbar:</b> ${u.map((x) => `Zeile ${x.nr} (${eur(x.preis)})`).join(", ")}${bon.liest_neu ? " – Claude liest sie gerade noch einmal am Bild" : ""}<div class="knoepfe klein"><button class="knopf" data-aktion="eingang-zeilen"><ha-icon icon="mdi:receipt-text-edit-outline"></ha-icon><span>Zeilen mit Bild eintragen</span></button></div>`));
-      }
-    }
-    return punkte;
-  }
-
-  // ------------------------------------------------------------------ Fertige Aufträge: Fakten je Dokument (ab 1.34.0)
-  // Wunsch vom 29.12.2026: bei jedem Dokument eines Auftrags sehen, welches es ist, was Claude gemacht hat und wie es jetzt
-  // in Paperless und Einkäufe steht – auch wenn nichts zu ändern war („Schon erledigt“).
-
-  _plDokIds() {
-    const alle = (this._plListe || []).flatMap((f) => (f.auftraege || []).filter((x) => x.paperless && x.paperless.was !== "doppel" && x.status === "beantwortet").slice(-3).reverse());
-    return [...new Set(alle.flatMap((x) => (x.paperless.dokumente || []).map(Number)))].slice(0, 100);
-  }
-
-  _plFakten(x) {
-    const ids = (x.paperless?.dokumente || []).map(Number);
-    if (!ids.length || x.paperless.was === "doppel" || this._plInArbeit(x)) return "";
-    const st = this._eingang || {};
-    const pe = x.paperless_ergebnis || {};
-    const punkt = E_PUNKT;
-    let ergaenzt = 0;
-    let probleme = 0;
-    const zeilen = ids.map((id) => {
-      const j = st.jetzt?.[String(id)];
-      const dok = st.dok?.[String(id)];
-      const g = (pe.geaendert || []).filter((y) => Number(y.paperless_id) === id);
-      const f = (pe.fehler || []).filter((y) => Number(y.paperless_id) === id);
-      const u = (pe.uebersprungen || []).filter((y) => Number(y.paperless_id) === id);
-      const s = ((x.paperless_plan || {}).so_lassen || []).find((y) => Number(y.paperless_id) === id);
-      const punkte = [];
-      if (f.length) { probleme += 1; punkte.push(...f.map((y) => punkt(false, `Nicht geklappt: ${esc(y.text || "")}`))); }
-      if (g.length) {
-        ergaenzt += 1;
-        punkte.push(...g.map((y) => punkt(!y.zurueck || "info", `<b>${x.hand ? "Von Hand" : "Claude hat"} eingetragen:</b> ${esc(y.text || "")}${y.herkunft ? ` (${esc(y.herkunft)})` : ""}${y.zurueck ? " – wieder zurückgenommen" : ""}`)));
-      } else if (!f.length) punkte.push(punkt("info", `<b>Nichts geändert</b>${s?.grund ? `: ${esc(s.grund)}` : u[0]?.grund ? `: ${esc(u[0].grund)}` : " – es war schon alles eingetragen"}`));
-      const d = { id, titel: j?.titel || g[0]?.titel || dok?.titel || "", typ: j?.dokumenttyp || "", tags: [] };
-      if (j) {
-        d.tags = (j.tags || []).filter((t) => !E_STATUS_TAGS.includes(String(t).toLowerCase()));
-        punkte.push(punkt(!!j.korrespondent, j.korrespondent ? `Absender: ${esc(j.korrespondent)}` : "Absender fehlt"));
-        punkte.push(punkt(!!j.dokumenttyp, j.dokumenttyp ? `Dokumenttyp: ${esc(j.dokumenttyp)}` : "Dokumenttyp fehlt"));
-        punkte.push(punkt(d.tags.length ? true : s ? "info" : false, d.tags.length ? `Tags: ${d.tags.map(esc).join(", ")}` : s ? "Kein inhaltlicher Tag – bewusst so gelassen" : "Tag fehlt"));
-      } else if (st.jetzt) punkte.push(punkt("info", "Liegt nicht mehr in Paperless (gelöscht oder im Papierkorb)"));
-      if (j || !st.jetzt) punkte.push(...this._dokOrte(d, punkt));
-      const fehlt = punkte.filter((y) => y.startsWith('<li class="fehlt"')).length;
-      const titel = `${esc(d.titel || `Dokument ${id}`)}${j?.datum ? ` <span class="klein">${esc(datum(j.datum))}</span>` : ""}`;
-      const kopf = dok ? `<button class="link" data-aktion="eingang-oeffnen" data-dok="${esc(dok.dokument)}" title="Im Persönlichen Assistenten öffnen">${titel}</button>` : `<b>${this._plDok(id, d.titel, j?.link || "")}</b>`;
-      return `<div class="e-dok"><div class="e-kopf">${kopf}${fehlt ? `<span class="chip fehlt">${fehlt} offen</span>` : j ? `<span class="chip gut">vollständig</span>` : ""}</div><ul class="klein e-punkte">${punkte.join("")}</ul></div>`;
-    });
-    const n = ids.length;
-    const rest = n - ergaenzt - probleme;
-    const summe = [ergaenzt ? `${ergaenzt} ergänzt` : "", rest > 0 ? `${rest} unverändert` : "", probleme ? `${probleme} mit Fehler` : ""].filter(Boolean).join(", ");
-    const key = `pl-fakten-${x.id}`;
-    this._offenMerken();
-    const mehr = zeilen.length > 5 ? `<details class="pl-details" data-hilfe="${esc(key)}"${this._hilfeOffen.has(key) ? " open" : ""}><summary>Weitere ${zeilen.length - 5} zeigen</summary><div class="eingang">${zeilen.slice(5).join("")}</div></details>` : "";
-    return `<div class="klein"><b>${n} Dokument${n === 1 ? "" : "e"} geprüft: ${summe}</b> – so stehen sie jetzt da:</div><div class="eingang">${zeilen.slice(0, 5).join("")}</div>${mehr}`;
-  }
-
-  async _eingangBon(bon) {
-    const pe = window.pebsEinkaeufe;
-    const ok = pe?.oeffnen ? await pe.oeffnen(this._hass, { bon }) : false;
-    if (ok === false) this._meldung("Die Karte von Einkäufe steht auf keinem Dashboard.");
-  }
-
-  async _eingangOeffnen(ziel) {
-    const pa = window.pebsAssistent;
-    const ok = pa?.oeffnen ? await pa.oeffnen(this._hass, { ...ziel, zurueck: location.pathname + location.search, zurueckText: "Zurück zur Paperless-Ordnung", herkunft: "Paperless-Ordnung" }) : false;
-    if (!ok) this._meldung("Die Karte des Persönlichen Assistenten steht auf keinem Dashboard.");
-  }
-
-  // Den vorgeschlagenen (vorhandenen) Tag setzen – danach nimmt die Regel das Dokument aus dem Posteingang
-  async _eingangTag(el) {
-    return this._sp.speichern(el, async () => {
-      const r = await this._ruf("pyscript", "paperless_ordnung_tags_setzen", { zuordnung: { [el.dataset.pid]: [el.dataset.name] }, notiz: "Paperless-Ordnung: Posteingang" });
-      if (typeof r.fehler === "string" && r.fehler) return r.fehler;
-      const p = await this._ruf(DOMAIN, "paperless_pruefen", {});
-      await this._laden();
-      return p.ok !== false;
-    }, { laeuft: "Wird gesetzt …", ok: "✓ Tag gesetzt", fehler: "✗ Nicht gesetzt" });
-  }
-
-  // ------------------------------------------------------------------ Paperless aufräumen lassen (ab 1.15.0)
-  // Knöpfe „Claude: …“ je Befund geben die Dokumente als Auftrag an den peBs Assistenten (pebs_assistent.paperless_auftrag,
-  // Schlüssel pl-<Befund>). Stand, Antwort, Ergebnis und Vorschläge kommen über den Websocket pebs_assistent/fragen.
-
-  async _ruf(domain, service, daten) {
-    const r = await this._hass.callWS({ type: "call_service", domain, service, service_data: daten, return_response: true });
-    return (r && r.response) || r || {};
-  }
-
-  get _plDa() { return !!this._hass?.services?.[ASSISTENT]?.paperless_auftrag; }
-
-  async _plFragenLaden() {
-    clearTimeout(this._plUhr);
-    if (!this._hass || this._plLaedt || !this._plDa) return;
-    this._plLaedt = true;
-    let liste = null;
-    try {
-      const r = await this._hass.callWS({ type: "pebs_assistent/fragen", herkunft: HERKUNFT });
-      liste = ((r && r.fragen) || []).filter((f) => String(f.schluessel || "").startsWith("pl-"));
-      this._plSofort = r ? r.sofort !== false : true;
-      this._plNaechster = (r && r.naechster_lauf) || "";
-    } catch (err) {
-      liste = null; // ohne Recht (Assistent nur für Administratoren) oder ältere Fassung: kein Bereich
-    }
-    this._plLaedt = false;
-    const neu = JSON.stringify(liste);
-    const offen = (liste || []).some((f) => (f.auftraege || []).some((x) => x.paperless && (PL_OFFEN.includes(x.status) || x.paperless_stand === "laeuft")));
-    if (neu !== this._plStand) {
-      const vorher = this._plStand;
-      this._plStand = neu;
-      this._plListe = liste;
-      if (this._karte === "ordnung") this._eingangLaden(); // Fakten zu den Dokumenten der Aufträge (ab 1.34.0)
-      if (vorher !== undefined || liste?.length) this._render();
-    }
-    if (offen && this.isConnected !== false) this._plUhr = setTimeout(() => this._plFragenLaden(), 15000);
-  }
-
-  _plFinden(id) {
-    for (const f of this._plListe || []) for (const x of f.auftraege || []) if (x.id === id) return x;
-    return null;
-  }
-
-  // ---- Offen und erledigt trennen (ab 1.32.0). Ein Auftrag kann beides haben: Offene Vorschläge stehen oben beim
-  // Befund, was daraus schon eingetragen, übernommen oder verworfen ist, unten unter „Erledigt“.
-
-  _plVorschlaege(x, offen) {
-    return ((x.paperless_plan || {}).vorschlaege || []).map((v, i) => [v, i]).filter(([v]) => (!v.erledigt && !v.verworfen) === offen);
-  }
-
-  // Antwort noch nicht gesehen (bzw. gerade erst gezeigt) – bis zur ersten Entscheidung dazu
-  _plNeu(x) {
-    return x.status === "beantwortet" && (!x.gelesen || PebsWeitergeben.neuGezeigt.has(x.id))
-      && !(this._plVorschlaege(x, false).length && !this._plVorschlaege(x, true).length);
-  }
-
-  _plInArbeit(x) { return PL_OFFEN.includes(x.status) || (x.status === "beantwortet" && x.paperless_stand === "laeuft"); }
-
-  _plLassen(x, b) {
-    return ((x.paperless_plan || {}).so_lassen || []).filter((s) => (b.dokumente || []).some((d) => d.id === s.paperless_id));
-  }
-
-  // Nicht geklappt: bleibt beim Befund stehen, bis es einen neueren Auftrag gibt oder er entfernt wird
-  _plFehler(x, b) {
-    return !this._plInArbeit(x) && !["beantwortet", "abgebrochen"].includes(x.status) && !!(b.dokumente || []).length && this._plAuftraege(b)[0]?.id === x.id;
-  }
-
-  // Was an einem Auftrag noch offen ist (b = sein Befund; ohne Dokumente, wenn es ihn nicht mehr gibt)
-  _plOffen(x, b) {
-    return this._plInArbeit(x) || this._plNeu(x) || this._plFehler(x, b) || !!this._plVorschlaege(x, true).length || !!this._plLassen(x, b).length;
-  }
-
-  _plWartet(b) { return this._plAuftraege(b).some((x) => this._plOffen(x, b)); }
-
-  _plHatErledigtes(x, b) {
-    if (this._plInArbeit(x) || this._plNeu(x)) return !!this._plVorschlaege(x, false).length;
-    return !this._plOffen(x, b) || !!x.paperless_ergebnis || !!this._plVorschlaege(x, false).length;
-  }
-
-  // Ganz fertig: beantwortet, eingetragen, ohne Fehler, und es wartet nichts mehr auf eine Entscheidung
-  _plGanzFertig(x, b) {
-    return x.status === "beantwortet" && !this._plInArbeit(x) && !(x.paperless_ergebnis?.fehler || []).length
-      && !this._plVorschlaege(x, true).length && !this._plLassen(x, b).length;
-  }
-
-  // Überschrift eines Auftrags: „Posteingang abarbeiten – …“, fertig „Posteingang abgearbeitet – …“ (ab 1.32.1)
-  _plText(x, b) {
-    const text = String(x.text || "");
-    const alt = this._plGanzFertig(x, b) ? Object.keys(PL_FERTIG).find((t) => text.startsWith(t)) : null;
-    return alt ? PL_FERTIG[alt] + text.slice(alt.length) : text;
-  }
-
-  _plName(f) { return BEFUND_NAMEN[String(f.schluessel).slice(3)] || String(f.titel || "").replace(/^Paperless aufräumen: /, ""); }
-
-  // Offenes zu Befunden, die es nicht mehr gibt (z. B. ein Vorschlag, dessen Dokumente schon Tags haben)
-  _plOhneBefund(o) {
-    const da = new Set((o.befunde || []).map((b) => `pl-${b.id}`));
-    return (this._plListe || []).filter((f) => !da.has(f.schluessel)).map((f) => {
-      const panel = this._plPanel({ id: String(f.schluessel).slice(3), titel: "", dokumente: [] });
-      return panel ? `<div class="befund" data-key="${esc(f.schluessel)}"><div class="b-kopf"><b>${esc(this._plName(f))}</b>${this._czMit([f.schluessel])}</div>${panel}</div>` : "";
-    }).join("");
-  }
-
-  // Zugeklappter Bereich wie „Erledigt“ bei den Hinweisen: Knopf oben und unten, Anzahl nur in Klammern
-  _plBereich(key, titel, icon, n, claude, inhalt, auchLeer = false) {
-    if (!n && !auchLeer) return "";
-    this._hBereich = this._hBereich || new Set();
-    const auf = this._hBereich.has(key);
-    const oben = `<button class="aufklapp bereich" data-aktion="h-bereich" data-wert="${key}" data-anker="h-bereich:${key}" aria-expanded="${auf}"><ha-icon icon="${icon}"></ha-icon><span class="ek-text">${titel}${n ? ` (${n})` : ""}${claude}</span><span class="ek-schalter">${auf ? "zuklappen" : "aufklappen"}<ha-icon icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></span></button>`;
-    return auf ? `${oben}${inhalt()}<button class="aufklapp fuss-knopf" data-aktion="h-bereich" data-wert="${key}"><span>„${titel}“ zuklappen</span><ha-icon icon="mdi:chevron-up"></ha-icon></button>` : oben;
-  }
-
-  // „Erledigt“ ganz unten: abgehakte Befunde, fertige Aufträge (je Auftrag eine Zeile zum Aufklappen, mit „Rückgängig“)
-  // und was gelöscht, behalten oder bewusst so gelassen wurde
-  _plErledigt(o, zu, hinweise, claude) {
-    const da = new Map((o.befunde || []).map((b) => [`pl-${b.id}`, b]));
-    const gruppen = (this._plListe || []).map((f) => {
-      const b = da.get(f.schluessel) || { id: String(f.schluessel).slice(3), titel: "", dokumente: [] };
-      return { f, b, liste: this._plAuftraege(b).filter((x) => this._plHatErledigtes(x, b)) };
-    }).filter((g) => g.liste.length);
-    const verwaltet = this._plVerwaltet(o);
-    const n = zu.length + gruppen.reduce((m, g) => m + g.liste.length, 0);
-    return this._plBereich("pl-erledigt", "Erledigt", "mdi:check-all", n, claude, () => {
-      this._offenMerken();
-      return `${zu.map((b) => this._befund(b, hinweise.get(b.id), true)).join("")}${gruppen.map((g) => `<div class="befund pl-fertig" data-key="${esc(g.f.schluessel)}:fertig"><div class="b-kopf"><ha-icon icon="mdi:check-circle-outline"></ha-icon><b>${esc(this._plName(g.f))}</b><span class="klein">· von Claude${g.liste.some((x) => x.hand) ? " bzw. von Hand" : ""} erledigt</span></div>${g.liste.map((x) => {
-        const key = `pl-fertig-${x.id}`;
-        return `<details class="pl-details" data-hilfe="${esc(key)}"${this._hilfeOffen.has(key) ? " open" : ""}><summary>${esc(this._plText(x, g.b))} <span class="klein">· ${x.status === "beantwortet" && !this._plInArbeit(x) && !this._plGanzFertig(x, g.b) ? "teilweise " : ""}${esc(this._plStandText(x))}</span></summary>${this._plKarte(x, g.b, true)}</details>`;
-      }).join("")}</div>`).join("")}${verwaltet}`;
-    }, !!verwaltet);
-  }
-
-  _plAuftraege(b) {
-    const f = (this._plListe || []).find((x) => x.schluessel === `pl-${b.id}`);
-    return f ? (f.auftraege || []).filter((x) => x.paperless).slice().reverse() : [];
-  }
-
-  _plLeiste(o) {
-    const stand = o.stand ? `${datum(o.stand)} ${String(o.stand).slice(11, 16)}` : "";
-    return `<div class="pl-leiste"><button class="knopf flach" data-aktion="pl-pruefen" data-pebs-ak data-pebs-ak-text="Wird geprüft …|Geprüft|Nicht geprüft" title="Nur die Paperless-Übersicht neu lesen und die Befunde neu zählen – schneller als Aktualisieren"><ha-icon icon="mdi:refresh"></ha-icon><span>Nochmals prüfen</span></button>${stand ? `<span class="klein">Zuletzt geprüft: ${esc(stand)}</span>` : ""}</div>`;
-  }
-
-  _plKnopf(b) {
-    if (!this._plDa) return `<div class="klein pl-hinweis">Aufräumen durch Claude braucht peBs Assistent ab 1.39.</div>`;
-    const offen = this._plAuftraege(b).some((x) => PL_OFFEN.includes(x.status));
-    const n = b.aktion.was === "doppel" ? (b.doppel_gruppen || []).length : (b.dokumente || []).length;
-    if (!PL_FRAGE[b.aktion.was]) return "";
-    return `<div class="pl-aktion"><button class="knopf" data-aktion="pl-claude" data-befund="${esc(b.id)}"${offen || !n ? " disabled" : ""} title="${esc(offen ? "Claude ist schon beauftragt" : PL_FRAGE[b.aktion.was](n))}"><ha-icon icon="mdi:robot-outline"></ha-icon><span>Claude: ${esc(b.aktion.knopf)}</span></button>${this._plHandKnopf(b)}${offen ? `<span class="klein">Claude ist beauftragt …</span>` : ""}</div>`;
-  }
-
-  async _plStarten(el) {
-    const b = (this._d.ordnung?.befunde || []).find((x) => x.id === el.dataset.befund);
-    if (!b || !b.aktion || !PL_FRAGE[b.aktion.was]) return undefined;
-    const doppel = b.aktion.was === "doppel";
-    const ids = (b.dokumente || []).map((d) => d.id);
-    const n = doppel ? (b.doppel_gruppen || []).length : ids.length;
-    const sofort = this._plSofort === false ? "\n\nOhne Token für den Sofort-Start kommt Claude beim nächsten geplanten Lauf dran." : "";
-    if (!n || !confirm(`${PL_FRAGE[b.aktion.was](n)}${sofort}\n\nJetzt an Claude geben?`)) return undefined;
-    return this._sp.speichern(el, async () => {
-      const r = await this._ruf(ASSISTENT, "paperless_auftrag", {
-        aktion: "neu", was: b.aktion.was, ...(doppel ? { gruppen: b.doppel_gruppen } : { dokumente: ids }), herkunft: HERKUNFT,
-        schluessel: `pl-${b.id}`, titel: `Paperless aufräumen: ${b.titel}`, kontext: `${b.titel}: ${b.text}`,
-        pfad: `${window.location.pathname}${window.location.search}`.slice(0, 300), wann: "sofort",
-      });
-      if (!r.ok) return r.fehler || false;
-      this._plMeldung(r.hinweis || "An Claude gegeben.");
-      await this._plFragenLaden();
-      return true;
-    }, { laeuft: "Wird beauftragt …", ok: "✓ Beauftragt", fehler: "✗ Nicht beauftragt" });
-  }
-
-  _plMeldung(text) {
-    (this._plMeldungen = this._plMeldungen || []).unshift(text);
-    this._plMeldungen = this._plMeldungen.slice(0, 5);
-    this._render();
-  }
-
-  _plStandText(x) {
-    const zt = PebsWeitergeben.zeitText;
-    if (x.hand) return `von Hand eingetragen ${zt(x.beantwortet)}`; // „Von Hand zuordnen“ (ab 1.16.0)
-    if (x.status === "geplant") return `geplant für ${zt(x.faellig)}`;
-    if (x.status === "faellig") return this._plSofort === false || x.wann === "lauf" ? `kommt beim nächsten Lauf dran${this._plNaechster ? ` (${zt(this._plNaechster)})` : ""}` : "Claude wird gestartet …";
-    if (x.status === "laeuft") return `Claude arbeitet daran${x.gestartet ? ` (seit ${zt(x.gestartet)})` : ""}`;
-    if (x.status === "beantwortet") return x.paperless_stand === "laeuft" ? "wird in Paperless eingetragen …" : `erledigt ${zt(x.beantwortet)}`;
-    if (x.status === "abgebrochen") return "abgebrochen";
-    return x.fehler || "nicht erledigt";
-  }
-
-  _plTitel(id) {
-    if (!this._plTitelMap) this._plTitelMap = new Map();
-    const m = this._plTitelMap;
-    if (!m.size || m.__stand !== this._d?.stand) {
-      m.clear();
-      (this._d.ordnung?.befunde || []).forEach((b) => (b.dokumente || []).forEach((d) => m.set(d.id, d)));
-      m.__stand = this._d?.stand;
-    }
-    return m.get(Number(id)) || null;
-  }
-
-  _plDok(id, titel = "", link = "") {
-    const d = this._plTitel(id);
-    const t = titel || d?.titel || `#${id}`;
-    const basis = this._d?.ordnung?.url;
-    const url = link || d?.url || (basis ? `${basis}/documents/${Number(id)}/details` : "");
-    return url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t);
-  }
-
-  _plVorschlag(x, v, i, b) {
-    let text = "";
-    if (v.art === "tag" || v.art === "dokumenttyp") {
-      const n = (v.dokumente || []).length;
-      text = `Neuer ${v.art === "tag" ? "Tag" : "Dokumenttyp"} <b>„${esc(v.name)}“</b> für ${n} Dokument${n === 1 ? "" : "e"}: ${(v.dokumente || []).map((d) => this._plDok(d)).join(" · ")}`;
-    } else if (v.art === "doppel") {
-      text = `Doppel: <b>behalten</b> ${this._plDok(v.behalten)} – <b>in den Papierkorb</b> ${(v.loeschen || []).map((d) => this._plDok(d)).join(", ")}${v.grund ? ` <span class="klein">(${esc(v.grund)})</span>` : ""}`;
-    }
-    let stand = "";
-    if (v.erledigt) stand = `<div class="klein gruen">✓ ${esc(v.ergebnis || "übernommen")}${v.wieder_da ? " – wieder zurückgeholt" : ""}</div>`;
-    else if (v.verworfen) stand = `<div class="klein">verworfen</div>`;
-    else stand = `<div class="knoepfe klein"><button class="knopf" data-aktion="pl-auftrag" data-pl="uebernehmen" data-auftrag="${esc(x.id)}" data-nr="${i}" data-befund="${esc(b.id)}"><ha-icon icon="mdi:check"></ha-icon><span>Übernehmen</span></button><button class="knopf flach" data-aktion="pl-auftrag" data-pl="verwerfen" data-auftrag="${esc(x.id)}" data-nr="${i}" data-befund="${esc(b.id)}"><span>Verwerfen</span></button></div>`;
-    return `<li>${text}${stand}</li>`;
-  }
-
-  // Was eingetragen wurde (je Dokument)
-  _plErgebnis(x) {
-    const pe = x.paperless_ergebnis;
-    let html = "";
-    if (pe) {
-      const geaendert = pe.geaendert || [];
-      const uebersprungen = pe.uebersprungen || [];
-      const fehler = pe.fehler || [];
-      const zeile = [`${geaendert.length} Dokument${geaendert.length === 1 ? "" : "e"} geändert`, uebersprungen.length ? `${uebersprungen.length} übersprungen` : "", fehler.length ? `${fehler.length} mit Fehler` : ""].filter(Boolean).join(" · ");
-      const key = `pl-erg-${x.id}`;
-      this._offenMerken();
-      const jeDok = x.paperless?.was !== "doppel"; // ab 1.34.0 steht das je Dokument in _plFakten
-      const ohne = fehler.filter((f) => !f.paperless_id);
-      if (jeDok && ohne.length) html += `<ul class="klein">${ohne.map((f) => `<li class="rot">${esc(f.text || "")}</li>`).join("")}</ul>`;
-      if (!jeDok && (geaendert.length || uebersprungen.length || fehler.length)) html += `<details class="pl-details" data-hilfe="${esc(key)}"${this._hilfeOffen.has(key) ? " open" : ""}><summary>${geaendert.length ? "✓ " : ""}In Paperless eingetragen: ${esc(zeile)}</summary><ul class="klein">${geaendert.map((g) => `<li${g.zurueck ? ' class="zurueck"' : ""}>${this._plDok(g.paperless_id, g.titel, g.link)} – ${esc(g.text || "")}${g.herkunft ? ` <span class="klein">(${esc(g.herkunft)})</span>` : ""}${g.zurueck ? " <i>(zurückgenommen)</i>" : ""}</li>`).join("")}${uebersprungen.map((u) => `<li class="grau">${this._plDok(u.paperless_id, u.titel)} – übersprungen: ${esc(u.grund || "")}</li>`).join("")}${fehler.map((f) => `<li class="rot">${f.paperless_id ? `${this._plDok(f.paperless_id)}: ` : ""}${esc(f.text || "")}</li>`).join("")}</ul></details>`;
-      if ((pe.angelegt || []).length) html += `<div class="klein">Neu angelegt: ${pe.angelegt.map((n) => `„${esc(n)}“`).join(", ")}</div>`;
-      if (pe.rueckgaengig) html += `<div class="klein">Rückgängig ${esc(PebsWeitergeben.zeitText(pe.rueckgaengig.zeit))}: ${pe.rueckgaengig.anzahl} zurückgesetzt${(pe.rueckgaengig.bleibt || []).length ? `, ${pe.rueckgaengig.bleibt.length} inzwischen von Hand geändert – so gelassen` : ""}.</div>`;
-    }
-    if ((x.paperless_hinweise || []).length) html += `<details class="pl-details"><summary class="klein">${x.paperless_hinweise.length} Entscheidung${x.paperless_hinweise.length === 1 ? "" : "en"} nicht übernommen</summary><ul class="klein">${x.paperless_hinweise.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>`;
-    return html;
-  }
-
-  _plVorschlagListe(x, b, offen) {
-    const vs = this._plVorschlaege(x, offen);
-    if (!vs.length) return "";
-    return `<div class="pl-vorschlaege"><b>${offen ? "Vorschläge von Claude – dein OK fehlt noch" : "Entschiedene Vorschläge"}</b>${offen && vs.length > 1 ? ` <button class="knopf flach" data-aktion="pl-auftrag" data-pl="uebernehmen" data-auftrag="${esc(x.id)}" data-nr="alle" data-befund="${esc(b.id)}"><span>Alle übernehmen</span></button>` : ""}<ul class="klein">${vs.map(([v, i]) => this._plVorschlag(x, v, i, b)).join("")}</ul></div>`;
-  }
-
-  // Ein Auftrag. fertig = unter „Erledigt“: Antwort, Eingetragenes, Entschiedenes, „Rückgängig“; sonst oben beim Befund:
-  // laufende und neue Aufträge ganz, von früheren nur, was noch auf dich wartet
-  _plKarte(x, b, fertig = false) {
-    const arbeit = this._plInArbeit(x);
-    const neu = !fertig && this._plNeu(x);
-    if (neu && !x.gelesen && !PebsWeitergeben.neuGezeigt.has(x.id)) {
-      PebsWeitergeben.neuGezeigt.add(x.id);
-      this._hass.callWS({ type: "call_service", domain: ASSISTENT, service: "auftrag", service_data: { aktion: "gelesen", auftrag: x.id } }).catch(() => {});
-    }
-    const ganz = fertig || neu || this._plFehler(x, b);
-    const lassen = fertig ? [] : this._plLassen(x, b);
-    const pe = x.paperless_ergebnis || {};
-    const zurueck = ganz && ((pe.geaendert || []).some((g) => !g.zurueck) || ((x.paperless_plan || {}).vorschlaege || []).some((v) => (v.geloescht || []).length && !v.wieder_da));
-    const weg = arbeit || neu || (fertig ? !this._plOffen(x, b) : !this._plHatErledigtes(x, b));
-    return `<div class="pl-auftrag${arbeit ? " laeuft" : ""}${x.hand ? " hand" : ""}" data-key="${esc(x.id)}">${fertig ? "" : `<div class="pl-kopf"><ha-icon icon="${x.hand ? "mdi:account-check-outline" : arbeit ? "mdi:robot-outline" : "mdi:robot-happy-outline"}"></ha-icon><div><div>${esc(this._plText(x, b))}</div><div class="klein">${ganz || arbeit ? esc(this._plStandText(x)) : "wartet auf dich – was daraus schon erledigt ist, steht unten unter „Erledigt“"}${neu ? " · <b>neu</b>" : ""}</div></div></div>`}
-        ${x.antwort && ganz ? `<div class="pl-antwort">${esc(x.antwort)}</div>` : ""}${x.status === "beantwortet" && ganz ? this._plFakten(x) + this._plErgebnis(x) : ""}${this._plVorschlagListe(x, b, !fertig)}
-        ${lassen.length ? `<div class="pl-vorschlaege"><b>Claude meint, diese bleiben besser so:</b><ul class="klein">${lassen.map((s) => `<li>${this._plDok(s.paperless_id)}${s.grund ? ` – ${esc(s.grund)}` : ""}</li>`).join("")}</ul><div class="knoepfe klein"><button class="knopf flach" data-aktion="pl-so-lassen" data-befund="${esc(b.id)}" data-ids="${esc(lassen.map((s) => s.paperless_id).join(","))}"><ha-icon icon="mdi:check-all"></ha-icon><span>So lassen (${lassen.length})</span></button></div></div>` : ""}
-        <div class="knoepfe klein">${zurueck ? `<button class="knopf flach" data-aktion="pl-auftrag" data-pl="rueckgaengig" data-auftrag="${esc(x.id)}" data-befund="${esc(b.id)}"><ha-icon icon="mdi:undo"></ha-icon><span>Rückgängig</span></button>` : ""}${weg ? `<button class="knopf flach" data-aktion="pl-weg" data-auftrag="${esc(x.id)}" data-pl="${PL_OFFEN.includes(x.status) ? "abbrechen" : "entfernen"}"><span>${PL_OFFEN.includes(x.status) ? "Abbrechen" : "Entfernen"}</span></button>` : ""}</div></div>`;
-  }
-
-  // Oben beim Befund: nur Aufträge, an denen noch etwas offen ist
-  _plPanel(b) {
-    const liste = this._plAuftraege(b).filter((x) => this._plOffen(x, b));
-    return liste.length ? `<div class="pl-panel">${liste.map((x) => this._plKarte(x, b)).join("")}</div>` : "";
-  }
-
-  async _plPruefen(el) {
-    return PebsAktualisieren.anbinden(this.shadowRoot).aktualisieren(el, async () => {
-      const r = await this._ruf(DOMAIN, "paperless_pruefen", {});
-      await this._laden();
-      if (r.text) this._meldung(r.text);
-      return r.ok !== false;
-    }, { laeuft: "Wird geprüft …", ok: "Geprüft", fehler: "Nicht geprüft" });
-  }
-
-  async _plAuftrag(el) {
-    const art = el.dataset.pl;
-    const auftrag = el.dataset.auftrag;
-    const x = this._plFinden(auftrag);
-    if (art === "uebernehmen") {
-      const vs = (x?.paperless_plan?.vorschlaege || []);
-      const nr = el.dataset.nr;
-      const gewaehlt = nr === "alle" ? vs.filter((v) => !v.erledigt && !v.verworfen) : [vs[Number(nr)]].filter(Boolean);
-      if (!gewaehlt.length) return undefined;
-      const loeschen = gewaehlt.filter((v) => v.art === "doppel").reduce((n, v) => n + (v.loeschen || []).length, 0);
-      const neu = gewaehlt.filter((v) => v.art !== "doppel").map((v) => `„${v.name}“`);
-      const frage = [neu.length ? `${neu.join(", ")} in Paperless anlegen und zuordnen.` : "", loeschen ? `${loeschen} Kopie${loeschen === 1 ? "" : "n"} in den Papierkorb von Paperless legen (30 Tage wiederherstellbar) – vorher gehen Tags, Notizen und fehlende Angaben ans behaltene Dokument.` : ""].filter(Boolean).join("\n");
-      if (!confirm(`${frage}\n\nÜbernehmen?`)) return undefined;
-    }
-    const handWort = x?.hand ? (PL_HAND[x.paperless?.was]?.wort || "Name") : "";
-    if (art === "rueckgaengig" && !confirm(x?.hand
-      ? `Diese Zuordnung zurücknehmen? Dokumente, die inzwischen anders zugeordnet wurden, bleiben so; ein dafür neu angelegter ${handWort} bleibt in Paperless.`
-      : "Alles zurücknehmen, was dieser Auftrag in Paperless eingetragen hat? Was inzwischen jemand von Hand geändert hat, bleibt so; gelöschte Doppel kommen aus dem Papierkorb zurück.")) return undefined;
-    const texte = { uebernehmen: ["Wird übernommen …", "✓ Übernommen", "✗ Nicht übernommen"], verwerfen: ["…", "Verworfen", "✗ Ging nicht"], rueckgaengig: ["Wird zurückgenommen …", "✓ Zurückgenommen", "✗ Nicht zurückgenommen"] }[art] || ["…", "✓", "✗"];
-    return this._sp.speichern(el, async () => {
-      const r = await this._ruf(ASSISTENT, "paperless_auftrag", { aktion: art, auftrag, ...(el.dataset.nr !== undefined ? { vorschlag: el.dataset.nr } : {}) });
-      if (!r.ok) return r.fehler || false;
-      if (r.text) this._plMeldung(r.text);
-      if (art === "rueckgaengig" && x?.hand) {
-        // „Von Hand zuordnen“ zurückgenommen: die Dokumente stehen gleich wieder im Befund (ohne ✓)
-        const st = this._plHand?.[el.dataset.befund];
-        for (const nr of x.paperless?.dokumente || []) st?.fertig.delete(nr);
-        this._ruf(DOMAIN, "paperless_pruefen", {}).catch(() => {}).then(() => this._laden());
-      }
-      await this._plFragenLaden();
-      return true;
-    }, { laeuft: texte[0], ok: texte[1], fehler: texte[2] });
-  }
-
-  async _plWeg(el) {
-    const art = el.dataset.pl;
-    if (art === "entfernen" && !confirm("Den Auftrag hier und im peBs Assistenten entfernen? In Paperless ändert sich dadurch nichts.")) return undefined;
-    return this._sp.speichern(el, async () => {
-      const r = await this._ruf(ASSISTENT, "auftrag", { aktion: art, auftrag: el.dataset.auftrag });
-      if (r && r.ok === false) return r.fehler || false;
-      await this._plFragenLaden();
-      return true;
-    });
-  }
-
-  async _plSoLassen(el) {
-    const ids = String(el.dataset.ids || "").split(",").map(Number).filter(Boolean);
-    if (!ids.length) return undefined;
-    return this._sp.speichern(el, async () => {
-      const r = await this._ruf(DOMAIN, "paperless_aufraeumen", { aktion: "ausnehmen", befund: el.dataset.befund, dokumente: ids });
-      if (r.text) this._plMeldung(r.text);
-      await this._laden();
-      return true;
-    }, { laeuft: "Wird gemerkt …", ok: "✓ Bleibt so", fehler: "✗ Ging nicht" });
-  }
-
-  async _plWiederZeigen(el) {
-    return this._sp.speichern(el, async () => {
-      const r = await this._ruf(DOMAIN, "paperless_aufraeumen", { aktion: "einbeziehen", befund: el.dataset.befund });
-      if (r.text) this._plMeldung(r.text);
-      await this._laden();
-      return true;
-    }, { laeuft: "…", ok: "✓ Zählt wieder", fehler: "✗ Ging nicht" });
-  }
-
-  // ------------------------------------------------------------------ Von Hand zuordnen (ab 1.16.0)
-  // Unter „Ohne Korrespondent“: Dokumente markieren (einzeln, alle bzw. alle gefilterten), einen Korrespondenten aus
-  // allen in Paperless suchen (pebs_assistent.paperless_liste mit namen) oder neu eingeben, „Zuordnen“. Eingetragen
-  // wird vom peBs Assistenten (paperless_auftrag, aktion zuordnen, ab 1.44.0) – ohne zu überschreiben; das Ergebnis
-  // steht dann als „Von Hand: …“ beim Befund, mit Rückgängig. Markierung, Filter und Suche stehen je Befund in
-  // this._plHand und überstehen das Neuzeichnen; Häkchen, Tippen und Trefferliste ändern nur ihren Teil der Karte.
-
-  get _plHandDa() {
-    if (!this._plDa) return false;
-    const o = this._hass?.services?.[ASSISTENT]?.paperless_auftrag?.fields?.aktion?.selector?.select?.options;
-    if (!Array.isArray(o)) return true; // ohne Beschreibung des Dienstes: er sagt es dann selbst
-    return o.some((x) => (x && typeof x === "object" ? x.value : x) === "zuordnen");
-  }
-
-  _plHandCfg(b) { return (b && b.aktion && PL_HAND[b.aktion.was]) || null; }
-
-  _plHandBefund(bid) { return (this._d?.ordnung?.befunde || []).find((x) => x.id === bid) || null; }
-
-  _plHandStand(bid) {
-    if (!this._plHand) this._plHand = {};
-    if (!this._plHand[bid]) this._plHand[bid] = { offen: false, wahl: new Set(), filter: "", suche: "", wert: null, fertig: new Map() };
-    return this._plHand[bid];
-  }
-
-  _plHandOffen(b) {
-    return !!(this._plHandCfg(b) && this._plHandDa && this._plHand?.[b.id]?.offen && (b.dokumente || []).length);
-  }
-
-  _plHandKnopf(b) {
-    const cfg = this._plHandCfg(b);
-    if (!cfg || !(b.dokumente || []).length) return "";
-    if (!this._plHandDa) return `<span class="klein">Von Hand zuordnen braucht peBs Assistent ab 1.44.</span>`;
-    const offen = this._plHandOffen(b);
-    return `<button class="knopf flach${offen ? " an" : ""}" data-aktion="pl-hand-auf" data-befund="${esc(b.id)}" aria-expanded="${offen}" title="Dokumente markieren und einen ${esc(cfg.akk)} aus Paperless wählen oder neu anlegen"><ha-icon icon="${offen ? "mdi:close" : cfg.icon}"></ha-icon><span>${offen ? "Auswahl schließen" : "Von Hand zuordnen"}</span></button>`;
-  }
-
-  _plHandUmschalten(el) {
-    const st = this._plHandStand(el.dataset.befund);
-    st.offen = !st.offen;
-    if (st.offen) this._plNamenLaden();
-    this._render();
-  }
-
-  // Alle Korrespondenten (und Dokumenttypen) aus Paperless mit Zahl der Dokumente – gemerkt für 10 Minuten
-  async _plNamenLaden(erzwingen = false) {
-    if (!this._hass || this._plNamenLaedt) return;
-    const alt = this._plNamen;
-    if (!erzwingen && alt && Date.now() - alt.zeit < (alt.fehler ? 30000 : 600000)) return;
-    this._plNamenLaedt = true;
-    let neu;
-    try {
-      const r = await this._ruf(ASSISTENT, "paperless_liste", { namen: true });
-      if (r.ok === false) throw new Error(r.fehler || "keine Antwort");
-      neu = { zeit: Date.now(), korrespondenten: r.korrespondenten || [], dokumenttypen: r.dokumenttypen || [], fehler: "" };
-    } catch (err) {
-      neu = { korrespondenten: [], dokumenttypen: [], ...(alt || {}), zeit: Date.now(), fehler: String(err?.message || err) };
-    }
-    this._plNamen = neu;
-    this._plNamenLaedt = false;
-    for (const [bid, st] of Object.entries(this._plHand || {})) {
-      if (!st.offen) continue;
-      if (!st.wert) st.wert = this._plHandGenau(this._plHandCfg(this._plHandBefund(bid)), st.suche);
-      this._plHandAuffrischen(bid, { treffer: true });
-    }
-  }
-
-  _plHandListeNamen(cfg) { return (cfg && this._plNamen && this._plNamen[cfg.namen]) || []; }
-
-  // Genau so (ohne Groß-/Kleinschreibung, Satzzeichen und Umlaut-Schreibweise) heißt schon einer: gleich gewählt
-  _plHandGenau(cfg, text) {
-    const t = String(text || "").trim();
-    if (!cfg || !t) return null;
-    const liste = this._plHandListeNamen(cfg);
-    const x = liste.find((n) => plNorm(n.name) === plNorm(t)) || liste.find((n) => plFalt(n.name) === plFalt(t));
-    return x ? { id: x.id, name: x.name, anzahl: x.anzahl, neu: false } : null;
-  }
-
-  // Angezeigte Dokumente (Filter: alle Wörter im Titel oder in der Kennung)
-  _plHandSichtbar(b) {
-    const st = this._plHandStand(b.id);
-    const docs = b.dokumente || [];
-    const f = plFalt(st.filter);
-    if (!f) return docs;
-    const woerter = f.split(" ");
-    return docs.filter((d) => {
-      const t = plFalt(`${d.titel || ""} ${d.id}`);
-      return woerter.every((w) => t.includes(w));
-    });
-  }
-
-  // Nach neuen Daten: Was nicht mehr im Befund steht, braucht kein ✓ mehr (kommt es zurück, etwa nach Rückgängig,
-  // ist es wieder normal wählbar)
-  _plHandAufraeumen() {
-    for (const [bid, st] of Object.entries(this._plHand || {})) {
-      const da = new Set(((this._plHandBefund(bid) || {}).dokumente || []).map((d) => d.id));
-      for (const nr of [...st.fertig.keys()]) if (!da.has(nr)) st.fertig.delete(nr);
-    }
-  }
-
-  _plHandMarkiert(b) {
-    const st = this._plHandStand(b.id);
-    return (b.dokumente || []).map((d) => d.id).filter((nr) => st.wahl.has(nr) && !st.fertig.has(nr));
-  }
-
-  // Was Claude zum „So lassen“ vorgeschlagen hat (neuester Auftrag zuerst): Kennung → Grund
-  _plHandLassen(b) {
-    const m = new Map();
-    for (const x of this._plAuftraege(b)) {
-      for (const s of (x.paperless_plan || {}).so_lassen || []) if (!m.has(s.paperless_id)) m.set(s.paperless_id, s.grund || "");
-    }
-    return m;
-  }
-
-  _plHandPanel(b) {
-    if (!this._plHandOffen(b)) return "";
-    const cfg = this._plHandCfg(b);
-    const st = this._plHandStand(b.id);
-    this._plNamenLaden(); // nur, wenn die Liste fehlt oder alt ist
-    const bid = esc(b.id);
-    const mehr = Math.max(0, (b.anzahl || 0) - (b.dokumente || []).length);
-    return `<div class="pl-hand" data-pl-hand-panel="${bid}">
-      <div class="pl-hand-schritt">1. Dokumente markieren</div>
-      <input type="search" class="pl-hand-feld" data-pl-hand="filter" data-befund="${bid}" placeholder="Dokumente filtern (Titel)" value="${esc(st.filter)}" autocomplete="off" enterkeyhint="done">
-      <label class="pl-hand-alle"><input type="checkbox" data-pl-hand="alle" data-befund="${bid}"><span data-pl-hand-alle="${bid}">Alle markieren</span></label>
-      <ul class="pl-hand-liste" data-pl-hand-liste="${bid}">${this._plHandListe(b)}</ul>
-      ${mehr ? `<div class="klein">… und ${mehr} weitere – sie stehen hier, sobald die ersten zugeordnet sind.</div>` : ""}
-      <div class="pl-hand-schritt">2. ${esc(cfg.akk)} wählen</div>
-      <input type="search" class="pl-hand-feld" data-pl-hand="suche" data-befund="${bid}" placeholder="Name suchen oder neu eingeben" value="${esc(st.suche)}" autocomplete="off" enterkeyhint="done">
-      <div class="pl-hand-treffer" data-pl-hand-treffer="${bid}">${this._plHandTreffer(b)}</div>
-      <div class="pl-hand-schritt">3. Zuordnen</div>
-      <div class="pl-hand-fuss"><button class="knopf" data-aktion="pl-hand-zuordnen" data-befund="${bid}"><ha-icon icon="${cfg.icon}"></ha-icon><span>Zuordnen</span></button><span class="klein" data-pl-hand-stand="${bid}"></span></div>
-    </div>`;
-  }
-
-  _plHandListe(b) {
-    const st = this._plHandStand(b.id);
-    const docs = this._plHandSichtbar(b);
-    if (!docs.length) return `<li class="klein">${st.filter.trim() ? "Kein Titel passt zum Filter." : "Keine Dokumente."}</li>`;
-    const lassen = this._plHandLassen(b);
-    const basis = this._d?.ordnung?.url;
-    return docs.map((d) => {
-      const fertig = st.fertig.get(d.id);
-      const url = d.url || (basis ? `${basis}/documents/${Number(d.id)}/details` : "");
-      const lass = lassen.has(d.id) ? `<span class="klein pl-hand-grund">Claude: so lassen${lassen.get(d.id) ? ` – ${esc(lassen.get(d.id))}` : ""}</span>` : "";
-      return `<li${fertig !== undefined ? ' class="fertig"' : ""}><label><input type="checkbox" data-pl-hand="dok" data-befund="${esc(b.id)}" value="${esc(String(d.id))}"${st.wahl.has(d.id) && fertig === undefined ? " checked" : ""}${fertig !== undefined ? " disabled" : ""}><span class="pl-hand-titel">${esc(d.titel || `#${d.id}`)}${d.datum ? ` <span class="klein">${esc(datum(d.datum))}</span>` : ""}${fertig !== undefined ? ` <span class="klein gruen">✓ ${esc(fertig)}</span>` : ""}${lass}</span></label>${url ? `<a class="pl-hand-link" href="${esc(url)}" target="_blank" rel="noopener" title="In Paperless öffnen"><ha-icon icon="mdi:open-in-new"></ha-icon></a>` : ""}</li>`;
-    }).join("");
-  }
-
-  _plHandTreffer(b) {
-    const cfg = this._plHandCfg(b);
-    const st = this._plHandStand(b.id);
-    const n = this._plNamen;
-    const liste = this._plHandListeNamen(cfg);
-    const bid = esc(b.id);
-    let kopf = "";
-    if (this._plNamenLaedt && !liste.length) kopf = `<div class="klein">${esc(cfg.mehrzahl)} werden aus Paperless geladen …</div>`;
-    else if (n && n.fehler) kopf = `<div class="klein rot">${esc(cfg.mehrzahl)} nicht geladen (${esc(n.fehler)}) – ein Name geht trotzdem: Gibt es ihn schon, wird der vorhandene genommen.</div>`;
-    const w = st.wert;
-    if (w) {
-      const zusatz = w.neu ? " – wird neu angelegt (Zuweisung „Automatisch“)" : w.anzahl !== undefined ? ` <span class="klein">· bisher ${w.anzahl} Dokument${w.anzahl === 1 ? "" : "e"}</span>` : "";
-      return `${kopf}<div class="pl-hand-gewaehlt"><ha-icon icon="${w.neu ? "mdi:plus-circle-outline" : "mdi:check-circle-outline"}"></ha-icon><span><b>${esc(w.name)}</b>${zusatz}</span><button type="button" class="knopf flach" data-pl-hand="aendern" data-befund="${bid}"><span>Ändern</span></button></div>`;
-    }
-    const text = String(st.suche || "").trim();
-    if (!text) return `${kopf}<div class="klein">${liste.length ? `Namen tippen – ${liste.length} ${esc(cfg.mehrzahl)} in Paperless.` : "Namen tippen."}</div>`;
-    const treffer = plSuchen(liste, text);
-    const zeige = treffer.slice(0, 8);
-    let html = `${kopf}<div class="pl-hand-vorschlaege">`;
-    html += zeige.map((x) => `<button type="button" class="pl-hand-k" data-pl-hand="wahl" data-befund="${bid}" data-nr="${esc(String(x.id))}"><b>${esc(x.name)}</b><span class="klein">${x.anzahl || 0} Dok.</span></button>`).join("");
-    html += `<button type="button" class="pl-hand-k neu" data-pl-hand="neu" data-befund="${bid}"><ha-icon icon="mdi:plus"></ha-icon><span>„${esc(text.replace(/\s+/g, " ").slice(0, 128))}“ neu anlegen</span></button></div>`;
-    if (treffer.length > zeige.length) html += `<div class="klein">${treffer.length - zeige.length} weitere – genauer tippen.</div>`;
-    else if (!treffer.length) html += `<div class="klein">Kein ${esc(cfg.wort)} passt – neu anlegen oder anders schreiben.</div>`;
-    return html;
-  }
-
-  // Teile des offenen Bereichs neu setzen, ohne die Karte neu zu zeichnen (Tastatur und Blickposition bleiben)
-  _plHandAuffrischen(bid, teile = {}) {
-    const root = this.shadowRoot;
-    const b = this._plHandBefund(bid);
-    const st = this._plHand?.[bid];
-    if (!root || !b || !st || !st.offen) return;
-    const cfg = this._plHandCfg(b);
-    if (!cfg) return;
-    const q = CSS.escape(bid);
-    if (teile.liste) {
-      const ul = root.querySelector(`[data-pl-hand-liste="${q}"]`);
-      if (ul) ul.innerHTML = this._plHandListe(b);
-    }
-    if (teile.treffer) {
-      const t = root.querySelector(`[data-pl-hand-treffer="${q}"]`);
-      if (t) t.innerHTML = this._plHandTreffer(b);
-    }
-    const sichtbar = this._plHandSichtbar(b).filter((d) => !st.fertig.has(d.id));
-    const drin = sichtbar.filter((d) => st.wahl.has(d.id)).length;
-    const markiert = this._plHandMarkiert(b).length;
-    const alle = root.querySelector(`input[data-pl-hand="alle"][data-befund="${q}"]`);
-    if (alle) {
-      alle.checked = sichtbar.length > 0 && drin === sichtbar.length;
-      alle.indeterminate = drin > 0 && drin < sichtbar.length;
-      alle.disabled = !sichtbar.length;
-    }
-    const alleText = root.querySelector(`[data-pl-hand-alle="${q}"]`);
-    if (alleText) alleText.textContent = `${st.filter.trim() ? `Alle ${sichtbar.length} angezeigten markieren` : "Alle markieren"} · ${markiert} von ${(b.dokumente || []).length} markiert`;
-    const stand = root.querySelector(`[data-pl-hand-stand="${q}"]`);
-    if (stand) {
-      stand.textContent = !markiert ? "Erst oben Dokumente markieren."
-        : !st.wert ? `${markiert} markiert – jetzt einen ${cfg.akk} wählen.`
-          : `${markiert} Dokument${markiert === 1 ? "" : "e"} → „${st.wert.name}“${st.wert.neu ? " (neu)" : ""}`;
-    }
-    const knopf = root.querySelector(`button[data-aktion="pl-hand-zuordnen"][data-befund="${q}"]`);
-    if (knopf) knopf.classList.toggle("aus", !(markiert && st.wert));
-  }
-
-  // Ändern sich Auswahl oder Wahl, gilt ein alter Grund am Knopf („✗ Nichts markiert“) nicht mehr
-  _plHandFehlerWeg(bid) {
-    const knopf = this.shadowRoot.querySelector(`button[data-aktion="pl-hand-zuordnen"][data-befund="${CSS.escape(bid)}"]`);
-    const s = this.__sp?.stand;
-    if (knopf && s && s.phase === "fehler" && knopf._pebsSp && knopf._pebsSp.merkmal === s.merkmal) this.__sp.beenden();
-  }
-
-  // Häkchen: ein Dokument oder „Alle markieren“ (nur die angezeigten)
-  _plHandAenderung(ev) {
-    const el = ev.target;
-    const art = el?.dataset?.plHand;
-    if (art !== "dok" && art !== "alle") return;
-    const bid = el.dataset.befund;
-    const b = this._plHandBefund(bid);
-    if (!b) return;
-    const st = this._plHandStand(bid);
-    if (art === "dok") {
-      const nr = Number(el.value);
-      if (el.checked) st.wahl.add(nr);
-      else st.wahl.delete(nr);
-    } else {
-      for (const d of this._plHandSichtbar(b)) {
-        if (st.fertig.has(d.id)) continue;
-        if (el.checked) st.wahl.add(d.id);
-        else st.wahl.delete(d.id);
-      }
-      this.shadowRoot.querySelectorAll(`input[data-pl-hand="dok"][data-befund="${CSS.escape(bid)}"]`).forEach((c) => {
-        if (!c.disabled) c.checked = st.wahl.has(Number(c.value));
-      });
-    }
-    this._plHandFehlerWeg(bid);
-    this._plHandAuffrischen(bid);
-  }
-
-  // Tippen: Filter der Dokumente bzw. Suche nach dem Namen (ein genau getippter vorhandener ist gleich gewählt)
-  _plHandEingabe(ev) {
-    const el = ev.target;
-    const art = el?.dataset?.plHand;
-    if (art !== "filter" && art !== "suche") return;
-    const bid = el.dataset.befund;
-    const b = this._plHandBefund(bid);
-    if (!b) return;
-    const st = this._plHandStand(bid);
-    if (art === "filter") {
-      st.filter = el.value;
-      this._plHandAuffrischen(bid, { liste: true });
-      return;
-    }
-    st.suche = el.value;
-    if (st.wert && plFalt(st.wert.name) !== plFalt(st.suche)) st.wert = null;
-    if (!st.wert) st.wert = this._plHandGenau(this._plHandCfg(b), st.suche);
-    this._plHandFehlerWeg(bid);
-    this._plHandAuffrischen(bid, { treffer: true });
-  }
-
-  // Treffer antippen, „… neu anlegen“ oder „Ändern“
-  _plHandKlick(ev) {
-    const el = ev.target?.closest?.("[data-pl-hand]");
-    const art = el?.dataset?.plHand;
-    if (art !== "wahl" && art !== "neu" && art !== "aendern") return;
-    const bid = el.dataset.befund;
-    const b = this._plHandBefund(bid);
-    const cfg = this._plHandCfg(b);
-    if (!b || !cfg) return;
-    const st = this._plHandStand(bid);
-    if (art === "wahl") {
-      const x = this._plHandListeNamen(cfg).find((n) => String(n.id) === el.dataset.nr);
-      if (!x) return;
-      st.wert = { id: x.id, name: x.name, anzahl: x.anzahl, neu: false };
-      st.suche = x.name;
-    } else if (art === "neu") {
-      const name = String(st.suche || "").trim().replace(/\s+/g, " ").slice(0, 128);
-      if (!name) return;
-      st.wert = this._plHandGenau(cfg, name) || { id: null, name, neu: true };
-      st.suche = st.wert.name;
-    } else {
-      st.wert = null;
-      st.suche = "";
-    }
-    const feld = this.shadowRoot.querySelector(`input[data-pl-hand="suche"][data-befund="${CSS.escape(bid)}"]`);
-    if (feld) {
-      feld.value = st.suche;
-      if (art === "aendern") feld.focus();
-    }
-    this._plHandFehlerWeg(bid);
-    this._plHandAuffrischen(bid, { treffer: true });
-  }
-
-  // Während in einem Feld von „Von Hand zuordnen“ getippt wird, wartet das Neuzeichnen (sonst ginge die Tastatur zu);
-  // nach dem Verlassen des Felds holt die Karte es nach – kurz verzögert, damit ein Tipp auf einen Treffer noch zählt.
-  _plHandTippt() {
-    const el = this.shadowRoot?.activeElement;
-    if (!el || el.localName !== "input" || el.type !== "search" || !el.dataset?.plHand) return false;
-    if (!this._plNachTippen) {
-      this._plNachTippen = true;
-      el.addEventListener("blur", () => setTimeout(() => {
-        this._plNachTippen = false;
-        this._render();
-      }, 300), { once: true });
-    }
-    return true;
-  }
-
-  async _plHandZuordnen(el) {
-    const bid = el.dataset.befund;
-    const b = this._plHandBefund(bid);
-    const cfg = this._plHandCfg(b);
-    if (!b || !cfg) return undefined;
-    const st = this._plHandStand(bid);
-    const ids = this._plHandMarkiert(b);
-    if (!ids.length) return this._sp.speichern(el, async () => "Erst oben Dokumente markieren.", { fehler: "✗ Nichts markiert" });
-    if (!st.wert) return this._sp.speichern(el, async () => `Erst einen ${cfg.akk} wählen oder einen neuen Namen eingeben.`, { fehler: `✗ Kein ${cfg.wort}` });
-    const w = st.wert;
-    const n = ids.length;
-    const frage = `${n} Dokument${n === 1 ? "" : "e"} ${cfg.dem} „${w.name}“ zuordnen?`
-      + (w.neu ? `\n\n„${w.name}“ wird in Paperless neu angelegt (Zuweisung „Automatisch“) – gibt es ihn anders geschrieben schon, wird der vorhandene genommen.` : "")
-      + `\n\nDokumente, die inzwischen einen anderen ${cfg.akk} haben, bleiben so. „Rückgängig“ steht danach beim Befund.`;
-    if (!confirm(frage)) return undefined;
-    return this._sp.speichern(el, async () => {
-      const r = await this._ruf(ASSISTENT, "paperless_auftrag", {
-        aktion: "zuordnen", was: b.aktion.was, dokumente: ids, [cfg.feld]: w.id ? `#${w.id}` : w.name, anlegen: !!w.neu,
-        herkunft: HERKUNFT, schluessel: `pl-${b.id}`, titel: `Paperless aufräumen: ${b.titel}`, kontext: `${b.titel}: ${b.text}`,
-        pfad: `${window.location.pathname}${window.location.search}`.slice(0, 300),
-      });
-      if ((r.geaendert || []).length || (r.uebersprungen || []).length) this._plHandNachher(st, r);
-      if (!r.ok) return r.fehler || false;
-      this._plMeldung(`✓ ${r.text || "Zugeordnet."}`);
-      await this._plFragenLaden();
-      return true;
-    }, { laeuft: "Wird zugeordnet …", ok: "✓ Zugeordnet", fehler: "✗ Nicht zugeordnet" });
-  }
-
-  // Nach dem Zuordnen: Zugeordnetes mit ✓ zeigen, Auswahl leeren, Paperless gleich neu prüfen (sonst ~20 s später)
-  _plHandNachher(st, r) {
-    for (const nr of r.geaendert || []) {
-      st.wahl.delete(nr);
-      st.fertig.set(nr, r.name || st.wert?.name || "");
-    }
-    if ((r.geaendert || []).length) {
-      st.wert = null;
-      st.suche = "";
-    }
-    if ((r.angelegt || []).length) this._plNamen = null; // der neue gehört jetzt zur Liste
-    this._ruf(DOMAIN, "paperless_pruefen", {}).catch(() => {}).then(() => this._laden());
-  }
-
-  // Unbenutzte Tags und Typen: je Eintrag Löschen und Behalten, dazu Alle löschen
-  _plLeer(b) {
-    const art = (e) => (e.art === "tag" ? "Tag" : "Dokumenttyp");
-    const knopf = (e, aktion, text, flach = true) => `<button class="knopf${flach ? " flach" : ""}" data-aktion="pl-leer" data-pl="${aktion}" data-art="${esc(e.art)}" data-pid="${esc(e.id)}" data-name="${esc(e.name)}"><span>${text}</span></button>`;
-    return `<ul class="pl-leer">${b.eintraege.map((e) => `<li><span><b>${esc(e.name)}</b> <span class="klein">${art(e)}</span></span><span class="knoepfe klein">${knopf(e, "loeschen", "Löschen")}${knopf(e, "behalten", "Behalten")}</span></li>`).join("")}</ul>
-      ${b.eintraege.length > 1 ? `<div class="knoepfe klein"><button class="knopf flach" data-aktion="pl-leer" data-pl="alle"><ha-icon icon="mdi:delete-sweep-outline"></ha-icon><span>Alle löschen</span></button></div>` : ""}`;
-  }
-
-  _plVerwaltet(o) {
-    const u = o.unbenutzt || {};
-    const art = (e) => (e.art === "tag" ? "Tag" : "Dokumenttyp");
-    const teile = [];
-    this._offenMerken();
-    const block = (key, titel, inhalt) => `<details class="pl-details" data-hilfe="${key}"${this._hilfeOffen.has(key) ? " open" : ""}><summary>${titel}</summary>${inhalt}</details>`;
-    if ((u.vorbereitet || []).length) teile.push(`<div class="klein">Zählen nicht als unbenutzt (vorbereitet): ${u.vorbereitet.map((v) => `<b>${esc(v.name)}</b> (${art(v)}) – ${esc(v.grund)}`).join(" · ")}</div>`);
-    if ((u.behalten || []).length) teile.push(block("pl-behalten", `Bewusst behalten (${u.behalten.length})`, `<ul class="pl-leer">${u.behalten.map((e) => `<li><span><b>${esc(e.name || e.id)}</b> <span class="klein">${art(e)}${e.zeit ? ` · seit ${datum(e.zeit)}` : ""}</span></span><span class="knoepfe klein"><button class="knopf flach" data-aktion="pl-leer" data-pl="nicht_behalten" data-art="${esc(e.art)}" data-pid="${esc(e.id)}" data-name="${esc(e.name || "")}"><span>Nicht mehr behalten</span></button></span></li>`).join("")}</ul>`));
-    if ((o.geloescht || []).length) teile.push(block("pl-geloescht", `Zuletzt gelöscht (${o.geloescht.length})`, `<ul class="pl-leer">${o.geloescht.map((e) => `<li><span><b>${esc(e.name)}</b> <span class="klein">${art(e)}${e.zeit ? ` · ${datum(e.zeit)}` : ""}</span></span><span class="knoepfe klein"><button class="knopf flach" data-aktion="pl-leer" data-pl="wiederherstellen" data-art="${esc(e.art)}" data-pid="${esc(e.id)}" data-name="${esc(e.name || "")}"><ha-icon icon="mdi:restore"></ha-icon><span>Wiederherstellen</span></button></span></li>`).join("")}</ul>`));
-    const aus = Object.entries(o.ausnahmen || {}).filter(([, ids]) => (ids || []).length);
-    if (aus.length) teile.push(block("pl-gelassen", `Bewusst so gelassen (${aus.reduce((n, [, ids]) => n + ids.length, 0)})`, `<ul class="pl-leer">${aus.map(([bid, ids]) => `<li><span><b>${esc(BEFUND_NAMEN[bid] || bid)}</b> <span class="klein">${ids.length} Dokument${ids.length === 1 ? "" : "e"}</span></span><span class="knoepfe klein"><button class="knopf flach" data-aktion="pl-wieder" data-befund="${esc(bid)}"><span>Wieder zeigen</span></button></span></li>`).join("")}</ul>`));
-    return teile.length ? `<div class="pl-verwaltet">${teile.join("")}</div>` : "";
-  }
-
-  async _plUnbenutzt(el) {
-    const aktion = el.dataset.pl;
-    const daten = aktion === "alle" ? { alle: true } : { art: el.dataset.art, id: Number(el.dataset.pid), name: el.dataset.name || "" };
-    const name = el.dataset.name ? `„${el.dataset.name}“` : "";
-    if (aktion === "behalten" || aktion === "nicht_behalten") {
-      return this._sp.speichern(el, async () => {
-        const r = await this._ruf(DOMAIN, "paperless_aufraeumen", { aktion, ...daten });
-        if (r.text) this._plMeldung(r.text);
-        await this._laden();
-        return true;
-      }, { laeuft: "…", ok: aktion === "behalten" ? "✓ Bleibt" : "✓ Zählt wieder", fehler: "✗ Ging nicht" });
-    }
-    if (aktion === "wiederherstellen") {
-      return this._sp.speichern(el, async () => {
-        const r = await this._ruf(DOMAIN, "paperless_aufraeumen", { aktion, ...daten });
-        if (r.text) this._plMeldung(r.text);
-        await this._laden();
-        return r.ok !== false;
-      }, { laeuft: "Wird wiederhergestellt …", ok: "✓ Wieder da", fehler: "✗ Nicht wiederhergestellt" });
-    }
-    // Löschen (einer oder alle): erst frisch prüfen lassen, dann mit Rückfrage
-    let plan = null;
-    await this._sp.speichern(el, async () => {
-      plan = await this._ruf(DOMAIN, "paperless_aufraeumen", { aktion: "pruefen", ...daten });
-      const geht = (plan.ergebnisse || []).filter((x) => x.loeschbar);
-      if (!geht.length) return plan.text || "Lässt sich nicht löschen.";
-      return null; // gleich kommt die Rückfrage
-    }, { laeuft: "Wird geprüft …", fehler: "✗ Geht nicht" });
-    const geht = (plan?.ergebnisse || []).filter((x) => x.loeschbar);
-    if (!geht.length) return undefined;
-    const bleibt = (plan.ergebnisse || []).filter((x) => !x.loeschbar);
-    const frage = `${aktion === "alle" ? geht.map((x) => `„${x.name}“`).join(", ") : name} in Paperless löschen?\n\nGeprüft: kein Dokument, keine Ansicht, Mailregel oder kein Workflow nutzt ${geht.length === 1 ? "ihn" : "sie"}. Unter „Zuletzt gelöscht“ lässt ${geht.length === 1 ? "er sich" : "sich jeder"} wiederherstellen (Name, Farbe, Zuweisungsregel).${bleibt.length ? `\n\nBleibt: ${bleibt.map((x) => `„${x.name}“ (${x.grund})`).join("; ")}` : ""}`;
-    if (!confirm(frage)) return undefined;
-    return this._sp.speichern(el, async () => {
-      const r = await this._ruf(DOMAIN, "paperless_aufraeumen", { aktion: "loeschen", ...daten });
-      if (r.text) this._plMeldung(r.text);
-      await this._laden();
-      return (r.ergebnisse || []).some((x) => x.geloescht) ? true : (r.text || false);
-    }, { laeuft: "Wird gelöscht …", ok: "✓ Gelöscht", fehler: "✗ Nicht gelöscht" });
-  }
-
   // ------------------------------------------------------------------ Tab: Fristen
 
   _tab_fristen() {
@@ -5825,19 +4635,14 @@ class PebsStromWasserKarte extends HTMLElement {
   }
 }
 
-// Eigene Karten für Erbe & Vorsorge und die Paperless-Ordnung (ab 1.11.0) – gleiche Daten, nur ihr Bereich, ohne Tabs
+// Eigene Karte für Erbe & Vorsorge (ab 1.11.0) – gleiche Daten, nur ihr Bereich, ohne Tabs
 class PebsVorsorgeKarte extends PebsStromWasserKarte {
   static get KARTE() { return "vorsorge"; }
-}
-
-class PebsPaperlessOrdnungKarte extends PebsStromWasserKarte {
-  static get KARTE() { return "ordnung"; }
 }
 
 [
   ["pebs-strom-wasser-karte", PebsStromWasserKarte, "peBs Strom & Wasser", "Rund ums Haus: Strom, Heizung & PV, Wasser, Grundsteuer & Abgaben und Fristen"],
   ["pebs-vorsorge-karte", PebsVorsorgeKarte, "peBs Erbe & Vorsorge", "Vorsorge-Checkliste (Testament, Vollmachten, Verfügungen …), gesetzliche Erbfolge, Erbschaftsteuer-Rechner und Schritte im Erbfall"],
-  ["pebs-paperless-ordnung-karte", PebsPaperlessOrdnungKarte, "peBs Paperless-Ordnung", "Paperless durchgezählt mit Ordnungsgrad, Befunden (z. B. Zugangsdaten als Dokument, Doppel) und Aufräumvorschlägen"],
 ].forEach(([tag, klasse, name, beschreibung]) => {
   if (customElements.get(tag)) return;
   customElements.define(tag, klasse);

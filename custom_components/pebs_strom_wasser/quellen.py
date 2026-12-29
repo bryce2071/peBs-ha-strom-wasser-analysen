@@ -2,8 +2,7 @@
 
 Es werden keine eigenen Zugangsdaten gespeichert – die Integration nutzt die Zugänge der vorhandenen Integrationen
 Paperless-ngx, WebDAV und IMAP. Alles wird nur gelesen (Mails mit BODY.PEEK und ``readonly``, nichts wird verschoben
-oder als gelesen markiert). Einzige Ausnahme: ``paperless_zusammenfuehren`` (ab 1.12.0) schreibt in Paperless – nur auf
-ausdrücklichen Wunsch (Knopf „Zusammenführen“ in der Paperless-Ordnung oder Dienstaufruf).
+oder als gelesen markiert).
 """
 
 from __future__ import annotations
@@ -25,7 +24,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from . import auslesen, finanzguru, ordnung
+from . import auslesen, finanzguru
 from .const import (
     DRIVE_ENDUNGEN,
     DRIVE_MAX_DATEIEN,
@@ -158,147 +157,6 @@ async def paperless_inhalt(hass: HomeAssistant, zugang: dict[str, Any], dok_id: 
     session = async_get_clientsession(hass, verify_ssl=zugang["ssl"])
     daten = await _json(session, f"{zugang['url']}/api/documents/{dok_id}/", _kopf(zugang))
     return str((daten or {}).get("content") or "")
-
-
-async def paperless_inventar(hass: HomeAssistant, zugang: dict[str, Any]) -> dict[str, Any]:
-    """Nur Metadaten aller Dokumente, dazu Tags, Typen, Korrespondenten, Felder, Speicherpfade, Ansichten und (ab
-    1.12.2, nur gelesen) die Workflows."""
-    session = async_get_clientsession(hass, verify_ssl=zugang["ssl"])
-    felder = "id,title,created,added,correspondent,document_type,tags,original_file_name"
-    docs = await _alle(session, zugang, "documents", {"fields": felder, "ordering": "-added"}, 20000)
-
-    async def liste(pfad: str, schluessel: tuple[str, ...]) -> list[dict[str, Any]]:
-        try:
-            roh = await _alle(session, zugang, pfad, None, 5000)
-        except QuellenFehler as err:
-            if "Zugang" in str(err):
-                raise
-            return []
-        return [{k: x.get(k) for k in schluessel} for x in roh]
-
-    async def workflows() -> list[dict[str, Any]] | None:
-        """Für die Vorschläge. Ohne Recht darauf oder bei einem Fehler: None – dann bleibt der Vorschlag stehen."""
-        try:
-            return ordnung.workflows_kurz(await _alle(session, zugang, "workflows", None, 500))
-        except Exception as err:  # noqa: BLE001 – Workflows sind ein Zusatz, die Übersicht soll trotzdem kommen
-            _LOGGER.debug("Paperless-Workflows nicht lesbar: %s", err)
-            return None
-
-    return {
-        "url": zugang["url"],
-        "dokumente": [{k: x.get(k) for k in felder.split(",")} for x in docs],
-        "tags": await liste("tags", ("id", "name", "is_inbox_tag", "document_count")),
-        "typen": await liste("document_types", ("id", "name", "document_count")),
-        "korrespondenten": await liste("correspondents", ("id", "name", "document_count")),
-        "felder": await liste("custom_fields", ("id", "name", "data_type")),
-        "speicherpfade": await liste("storage_paths", ("id", "name", "document_count")),
-        "ansichten": await liste("saved_views", ("id", "name")),
-        "workflows": await workflows(),
-    }
-
-
-def paperless_anfrage(hass: HomeAssistant, zugang: dict[str, Any]) -> Any:
-    """Anfragen für ``aufraeumen.zusammenfuehren`` (lesen und – nur dort – ändern):
-    ``anfrage(methode, pfad, params=None, daten=None)`` → ``(status, antwort)``, Pfad relativ zu /api/."""
-    import json as json_mod  # noqa: PLC0415
-
-    import aiohttp  # noqa: PLC0415
-
-    from .aufraeumen import PaperlessFehler  # noqa: PLC0415
-
-    session = async_get_clientsession(hass, verify_ssl=zugang["ssl"])
-
-    async def anfrage(methode: str, pfad: str, params: dict[str, Any] | None = None, daten: Any = None
-                      ) -> tuple[int, Any]:
-        url = f"{zugang['url']}/api/{pfad.lstrip('/')}"
-        werte = {k: str(v) for k, v in (params or {}).items() if v is not None}
-        try:
-            async with asyncio.timeout(ZEITLIMIT_S):
-                async with session.request(methode, url, headers=_kopf(zugang), params=werte or None,
-                                           json=daten) as antwort:
-                    text = await antwort.text()
-                    try:
-                        inhalt = json_mod.loads(text) if text else None
-                    except ValueError:
-                        inhalt = re.sub(r"\s+", " ", text[:300]).strip()
-                    return antwort.status, inhalt
-        except (aiohttp.ClientError, TimeoutError, OSError) as err:
-            raise PaperlessFehler(f"Paperless ist nicht erreichbar ({err.__class__.__name__}).") from err
-
-    return anfrage
-
-
-async def paperless_zusammenfuehren(hass: HomeAssistant, zugang: dict[str, Any], art: str, von: list[str],
-                                    nach: str, probelauf: bool = False) -> dict[str, Any]:
-    """Fast gleiche Einträge zusammenführen – die einzige Stelle, an der die Integration in Paperless schreibt, nur auf
-    ausdrücklichen Wunsch. Ab 1.12.3 über ``aufraeumen.zusammenfuehren``: Unter-Tags umhängen, auf Paperless warten,
-    Zuweisungsregel, Ansichten, Mailregeln und Workflows mitnehmen, erst dann löschen.
-
-    Ergebnis: ``ergebnisse`` (eines je Wert in ``von`` wie bis 1.12.1, Fehler unter „fehler“) und ``gesamt`` (das
-    Ergebnis von ``aufraeumen.zusammenfuehren`` mit Schritten, Erledigtem und Warnungen).
-    """
-    from . import aufraeumen  # noqa: PLC0415
-
-    pfad = ordnung.ARTEN[art][0]
-    anfrage = paperless_anfrage(hass, zugang)
-    try:
-        objekte = await aufraeumen.alle(anfrage, f"{pfad}/")
-    except aufraeumen.PaperlessFehler as err:
-        raise QuellenFehler(str(err)) from err
-    try:
-        ziel = ordnung.objekt_finden(objekte, nach)
-    except ordnung.OrdnungsFehler as err:
-        raise QuellenFehler(str(err)) from err
-    gefunden: dict[str, dict[str, Any]] = {}
-    vorab: dict[str, str] = {}  # Werte, die schon vor Paperless scheitern (unbekannt, Posteingang, Ziel selbst)
-    for wert in von:
-        try:
-            quelle = ordnung.objekt_finden(objekte, wert)
-            ordnung.zusammenfuehren_pruefen(art, quelle, ziel)
-            gefunden[str(wert)] = quelle
-        except ordnung.OrdnungsFehler as err:
-            vorab[str(wert)] = str(err)
-    gesamt: dict[str, Any] = {}
-    if gefunden:
-        gesamt = await aufraeumen.zusammenfuehren(anfrage, pfad, int(ziel["id"]),
-                                                  [int(q["id"]) for q in gefunden.values()], vorschau=probelauf)
-    anzahl = {int(d["id"]): d.get("anzahl") for d in gesamt.get("doppel") or []}
-    geloescht = set(gesamt.get("geloescht") or [])
-    ergebnisse: list[dict[str, Any]] = []
-    for wert in von:
-        erg: dict[str, Any] = {"art": art, "von": str(wert), "nach": ziel["name"], "nach_id": ziel["id"]}
-        if str(wert) in vorab:
-            erg["fehler"] = vorab[str(wert)]
-        else:
-            quelle = gefunden[str(wert)]
-            erg.update({"von": quelle["name"], "von_id": quelle["id"], "geloescht": quelle["name"] in geloescht,
-                        "dokumente": anzahl.get(int(quelle["id"]), 0)})
-            if not gesamt.get("ok"):
-                erg["fehler"] = gesamt.get("fehler") or "Nicht zusammengeführt."
-        ergebnisse.append(erg)
-    if gesamt.get("fehler"):
-        _LOGGER.warning("Paperless: %s nicht in „%s“ zusammengeführt: %s", art, ziel["name"], gesamt["text"])
-    elif gesamt and not probelauf:
-        _LOGGER.info("Paperless: %s", gesamt.get("text"))
-    for wert, grund in vorab.items():
-        _LOGGER.warning("Paperless: „%s“ nicht in „%s“ zusammengeführt: %s", wert, ziel["name"], grund)
-    return {"ergebnisse": ergebnisse, "gesamt": gesamt}
-
-
-async def paperless_unbenutzt(hass: HomeAssistant, zugang: dict[str, Any], aktion: str, *,
-                              eintraege: list[dict[str, Any]] | None = None, art: str = "",
-                              sicherung: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Unbenutzte Tags und Dokumenttypen (ab 1.15.0): pruefen, loeschen (frisch geprüft, mit Sicherung) oder aus der
-    Sicherung wiederherstellen – nur auf Knopfdruck in der Karte Paperless-Ordnung."""
-    from . import aufraeumen  # noqa: PLC0415
-
-    anfrage = paperless_anfrage(hass, zugang)
-    try:
-        if aktion == "wiederherstellen":
-            return await aufraeumen.wiederherstellen(anfrage, art, sicherung or {})
-        return await aufraeumen.unbenutzt_loeschen(anfrage, eintraege or [], vorschau=aktion == "pruefen")
-    except aufraeumen.PaperlessFehler as err:
-        raise QuellenFehler(str(err)) from err
 
 
 # ---------------------------------------------------------------- Synology Drive über WebDAV

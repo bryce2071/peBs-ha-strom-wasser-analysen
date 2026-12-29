@@ -1,12 +1,11 @@
-"""peBs Strom & Wasser – Strom- und Wasserkosten, Verträge, Grundsteuer, Erbe & Vorsorge und Ordnung in Paperless.
+"""peBs Strom & Wasser – Strom- und Wasserkosten, Verträge, Grundsteuer, Erbe & Vorsorge.
 
 Liest Rechnungen, Verträge und Bescheide aus Paperless-ngx und Synology Drive (WebDAV), Versorger-Mails und die
 Finanzguru-Vorschau per IMAP, Verbrauch und Erzeugung aus den Statistiken des Energie-Dashboards und
 Börsenstrompreise für die Simulation eines dynamischen Tarifs. Daraus entstehen Verträge mit Fristen, Kosten je
 Jahr, Prognosen, Hinweise mit Ersparnis und ein Kalender. Die Karte ``custom:pebs-strom-wasser-karte`` wird
-automatisch auf allen Dashboards geladen. In Paperless geschrieben wird nur auf Knopfdruck in der Karte
-Paperless-Ordnung: beim Zusammenführen fast gleicher Einträge (Dienst ``paperless_zusammenfuehren``, ab 1.12.0)
-und beim Löschen bzw. Wiederherstellen unbenutzter Tags und Typen (Dienst ``paperless_aufraeumen``, ab 1.15.0).
+automatisch auf allen Dashboards geladen.
+In Paperless wird nichts geändert; die Paperless-Ordnung gehört seit 2.0.0 zum peBs Assistenten.
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
@@ -32,30 +31,24 @@ from .const import (
     DIENST_VERBUND_STATUS,
     DIENST_EINTRAG_ERLEDIGT,
     VERBUND_STATUS,
-    AUFRAEUMEN_AKTIONEN,
     CHECKLISTE_STATUS,
     DIENST_ABRECHNUNG,
     DIENST_AKTUALISIEREN,
     DIENST_ANTWORT,
-    DIENST_AUFRAEUMEN,
     DIENST_CHECKLISTE,
     DIENST_DATEN,
     DIENST_GRUNDSTEUER,
     DIENST_PROBELAUF,
-    DIENST_PRUEFEN,
     DIENST_TARIF,
     DIENST_TARIFCHECK_EINSTELLEN,
     DIENST_TARIFCHECK_EINTRAGEN,
     DIENST_ZAEHLER,
-    DIENST_ZUSAMMENFUEHREN,
     DOMAIN,
     KARTE_URL,
-    ORDNUNG_ARTEN,
     SPARTEN,
     STATIC_URL,
 )
 from .koordinator import Uebersicht
-from .quellen import QuellenFehler
 
 PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.CALENDAR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -95,22 +88,7 @@ SCHEMA_ANTWORT = vol.Schema({vol.Required("hinweis_id"): cv.string, vol.Required
 SCHEMA_CHECKLISTE = vol.Schema({vol.Required("punkt"): cv.string, vol.Required("status"): vol.In(CHECKLISTE_STATUS),
                                 vol.Optional("notiz"): cv.string})
 SCHEMA_PROBE = vol.Schema({vol.Required("text"): cv.string, vol.Optional("titel", default=""): cv.string})
-SCHEMA_ZUSAMMEN = vol.Schema({
-    vol.Required("art"): vol.In(ORDNUNG_ARTEN),
-    vol.Required("von"): vol.All(cv.ensure_list, [cv.string], vol.Length(min=1)),
-    vol.Required("nach"): cv.string,
-    vol.Optional("probelauf", default=False): cv.boolean,
-})
-SCHEMA_AUFRAEUMEN = vol.Schema({
-    vol.Required("aktion"): vol.In(AUFRAEUMEN_AKTIONEN),
-    vol.Optional("art"): vol.In(("tag", "typ")),
-    vol.Optional("id"): vol.Coerce(int),
-    vol.Optional("name", default=""): cv.string,
-    vol.Optional("alle", default=False): cv.boolean,
-    vol.Optional("befund"): cv.string,
-    vol.Optional("dokumente", default=[]): vol.All(cv.ensure_list, [vol.Coerce(int)]),
-})
-# bereich: nur diesen Teil des Ergebnisses (z. B. „ordnung“ für Claude im Chat) – leer = alles für die Karte
+# bereich: nur diesen Teil des Ergebnisses (z. B. „tarifcheck“ für Claude) – leer = alles für die Karte
 SCHEMA_DATEN = vol.Schema({vol.Optional("bereich"): cv.string})
 # Tarif-Check (ab 1.30.0): Recherche der Woche von Claude; geprüft wird in tarifcheck.markt_pruefen
 SCHEMA_TARIFCHECK = vol.Schema({
@@ -151,8 +129,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Dienste einmalig anmelden (sie greifen auf den geladenen Eintrag zu)."""
 
     async def _aktualisieren(call: ServiceCall) -> ServiceResponse:
-        # von Hand (Karte, Automation, Claude): auch die Paperless-Übersicht neu, damit erledigte Befunde verschwinden
-        return await _uebersicht(hass).async_aktualisieren("Dienst", holen=True, uebersicht_neu=True)
+        return await _uebersicht(hass).async_aktualisieren("Dienst", holen=True)
 
     async def _daten(call: ServiceCall) -> ServiceResponse:
         u = _uebersicht(hass)
@@ -225,53 +202,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def _probelauf(call: ServiceCall) -> ServiceResponse:
         return await _uebersicht(hass).async_probelauf(call.data["text"], call.data.get("titel") or "")
 
-    async def _zusammenfuehren(call: ServiceCall) -> ServiceResponse:
-        """Schreibt in Paperless – deshalb nur für Administratoren (Automationen ohne Benutzer dürfen)."""
-        if call.context.user_id:
-            benutzer = await hass.auth.async_get_user(call.context.user_id)
-            if benutzer is None or not benutzer.is_admin:
-                raise Unauthorized(context=call.context)
-        try:
-            erg = await _uebersicht(hass).async_zusammenfuehren(call.data["art"], call.data["von"], call.data["nach"],
-                                                               call.data["probelauf"])
-        except QuellenFehler as err:
-            raise HomeAssistantError(str(err)) from err
-        if not erg["ok"] and all(e.get("fehler") for e in erg["ergebnisse"]):
-            raise HomeAssistantError(erg["meldung"])
-        return erg
-
     async def _nur_admin(call: ServiceCall) -> None:
         if call.context.user_id:
             benutzer = await hass.auth.async_get_user(call.context.user_id)
             if benutzer is None or not benutzer.is_admin:
                 raise Unauthorized(context=call.context)
-
-    async def _pruefen(call: ServiceCall) -> ServiceResponse:
-        """„Nochmals prüfen“ (ab 1.15.0): nur die Paperless-Übersicht neu lesen, Befunde sofort neu."""
-        try:
-            return await _uebersicht(hass).async_ordnung_pruefen()
-        except QuellenFehler as err:
-            raise HomeAssistantError(str(err)) from err
-
-    async def _aufraeumen(call: ServiceCall) -> ServiceResponse:
-        """Unbenutzte Tags/Typen (pruefen, loeschen, behalten, nicht_behalten, wiederherstellen) und „So lassen“
-        (ausnehmen, einbeziehen). Löschen und Wiederherstellen schreiben in Paperless – nur für Administratoren."""
-        d = call.data
-        aktion = d["aktion"]
-        u = _uebersicht(hass)
-        try:
-            if aktion in ("ausnehmen", "einbeziehen"):
-                if not d.get("befund"):
-                    raise ServiceValidationError("Bitte den Befund angeben (z. B. ordnung_ohne_korr).")
-                return await u.async_ausnahme(aktion, d["befund"], list(d.get("dokumente") or []))
-            if aktion in ("loeschen", "wiederherstellen"):
-                await _nur_admin(call)
-            if not d.get("alle") and (not d.get("art") or d.get("id") is None):
-                raise ServiceValidationError("Bitte art (tag oder typ) und id angeben – oder alle.")
-            return await u.async_unbenutzt(aktion, d.get("art") or "", d.get("id"), d.get("name") or "",
-                                           bool(d.get("alle")))
-        except QuellenFehler as err:
-            raise HomeAssistantError(str(err)) from err
 
     async def _verbund_korrektur(call: ServiceCall) -> ServiceResponse:
         return await _uebersicht(hass).async_verbund_korrektur(dict(call.data))
@@ -320,9 +255,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     }, extra=vol.REMOVE_EXTRA), optional)
     anmelden(DIENST_CHECKLISTE, _checkliste, SCHEMA_CHECKLISTE, optional)
     anmelden(DIENST_PROBELAUF, _probelauf, SCHEMA_PROBE, SupportsResponse.ONLY)
-    anmelden(DIENST_ZUSAMMENFUEHREN, _zusammenfuehren, SCHEMA_ZUSAMMEN, optional)
-    anmelden(DIENST_PRUEFEN, _pruefen, None, optional)
-    anmelden(DIENST_AUFRAEUMEN, _aufraeumen, SCHEMA_AUFRAEUMEN, optional)
     anmelden(DIENST_TARIFCHECK_EINTRAGEN, _tarifcheck_eintragen, SCHEMA_TARIFCHECK, optional)
     anmelden(DIENST_TARIFCHECK_EINSTELLEN, _tarifcheck_einstellen, SCHEMA_TARIFCHECK_EIN, optional)
     return True

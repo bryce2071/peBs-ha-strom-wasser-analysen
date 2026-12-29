@@ -13,7 +13,7 @@ ERG = {
     "hinweise": [
         {"id": "strom_abschlag:stadtwerke", "bereich": "strom", "titel": "Abschlag zu niedrig", "text": "…",
          "schwere": "mittel", "frist": "2027-01-15"},
-        {"id": "ordnung_doppelt", "bereich": "ordnung", "titel": "Paperless: Doppelte Tags (2)", "text": "…",
+        {"id": "vorsorge_muster", "bereich": "vorsorge", "titel": "Testament (2)", "text": "…",
          "schwere": "mittel", "beispiele": [{"id": 41, "titel": "Muster"}, {"id": "x"}],
          "antwort": {"art": "erledigt", "zeit": "2026-12-20T10:00:00"}},
     ],
@@ -26,8 +26,8 @@ def test_eintraege():
     assert e[0]["bezuege"] == ["haendler:stadtwerke musterstadt"]
     assert e[0]["link"] == {"karte": "custom:pebs-strom-wasser-karte", "parameter": {"pebs_hinweis": e[0]["id"]}}
     assert e[1]["bezuege"] == ["paperless:41"] and e[1]["status"] == "erledigt"
-    assert e[1]["link"]["karte"] == "custom:pebs-paperless-ordnung-karte"
-    assert e[1]["schluessel"] == verbund.wg_schluessel(verbund.QUELLE_NAME, "hinweis:ordnung_doppelt")
+    assert e[1]["link"]["karte"] == "custom:pebs-vorsorge-karte"
+    assert e[1]["schluessel"] == verbund.wg_schluessel(verbund.QUELLE_NAME, "hinweis:vorsorge_muster")
     assert verbund.status({"art": "ignorieren"}) == "ignoriert" and verbund.status({"art": "notiz"}) == "offen"
 
 
@@ -78,7 +78,7 @@ def test_claude_hakt_hinweis_ab():
     Änderung geht an die Zentrale."""
     import functools
 
-    from custom_components.pebs_strom_wasser import hinweise, ordnung
+    from custom_components.pebs_strom_wasser import hinweise
 
     gemeldet: list[str] = []
 
@@ -91,7 +91,7 @@ def test_claude_hakt_hinweis_ab():
     erledigen = _methode("async_eintrag_erledigt")
     ersetzen = _methode("_antwort_ersetzen")
     for f in (erledigen, ersetzen):
-        f.__globals__.update(hinweise=hinweise, ordnung=ordnung, dt_util=SimpleNamespace(
+        f.__globals__.update(hinweise=hinweise, dt_util=SimpleNamespace(
             now=lambda: __import__("datetime").datetime(2026, 12, 27, 18, 0)))
     erg = {"hinweise": [{"id": "strom_abschlag:x", "titel": "Abschlag zu niedrig"},
                         {"id": "wasser_zaehler", "titel": "Zähler ablesen"}]}

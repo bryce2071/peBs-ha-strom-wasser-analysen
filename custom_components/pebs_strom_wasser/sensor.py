@@ -236,13 +236,12 @@ class OffeneHinweise(Basis):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        # Zustand und Titel nur rund ums Haus; Erbe & Vorsorge und Paperless-Ordnung stehen getrennt daneben (ab 1.11.0)
+        # Zustand und Titel nur rund ums Haus; Erbe & Vorsorge steht getrennt daneben (ab 1.11.0)
         return {"wichtig": self.kz.get("hinweise_hoch"),
                 "titel": [h["titel"] for h in self.e.get("hinweise") or []
                           if h.get("offen") and h["schwere"] in ("hoch", "mittel")
                           and h.get("bereich") in HAUS_BEREICHE][:8],
-                "erbe_vorsorge": (self.kz.get("vorsorge") or {}).get("hinweise_offen"),
-                "paperless_ordnung": (self.kz.get("ordnung") or {}).get("hinweise_offen")}
+                "erbe_vorsorge": (self.kz.get("vorsorge") or {}).get("hinweise_offen")}
 
 
 class NaechsteFrist(Basis):

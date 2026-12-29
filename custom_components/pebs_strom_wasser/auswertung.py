@@ -11,8 +11,8 @@ from . import hinweise as hinw
 from .hilfen import d, iso, plus_tage
 from .wissen import STROM, quelle
 
-# Hinweise rund ums Haus (Karte „peBs Strom & Wasser“). Erbe & Vorsorge und die Paperless-Ordnung haben seit 1.11.0
-# eigene Karten und zählen nicht bei den offenen Hinweisen und im Sparpotenzial des Hauses mit.
+# Hinweise rund ums Haus (Karte „peBs Strom & Wasser“). Erbe & Vorsorge hat seit 1.11.0 eine
+# eigene Karte und zählt nicht bei den offenen Hinweisen und im Sparpotenzial des Hauses mit.
 HAUS_BEREICHE = ("strom", "energie", "wasser", "abgaben", "tarif")  # „tarif“: Reiter Tarif-Check (ab 1.30.0)
 
 
@@ -92,7 +92,7 @@ def konto_hinweise(strom: dict[str, Any], wasser: dict[str, Any], abgaben: dict[
 
 
 def hinweise(strom: dict[str, Any], energie: dict[str, Any], wasser: dict[str, Any], abgaben: dict[str, Any],
-             vorsorge: dict[str, Any], ordnung: dict[str, Any] | None, dynamisch: dict[str, Any] | None,
+             vorsorge: dict[str, Any], dynamisch: dict[str, Any] | None,
              heute_iso: str, opt: dict[str, Any], preis_helfer: float | None) -> list[dict[str, Any]]:
     heute = d(heute_iso)
     h: list[dict[str, Any]] = []
@@ -265,11 +265,6 @@ def hinweise(strom: dict[str, Any], energie: dict[str, Any], wasser: dict[str, A
             "Wer erbt, hat Fristen: Erwerb binnen drei Monaten dem Finanzamt anzeigen, Grundbuch binnen zwei Jahren "
             "gebührenfrei berichtigen, Pflichtteil verjährt nach drei Jahren. Die Schritte stehen im Bereich "
             "Erbe & Vorsorge.", "info", quellen=[quelle("erbstg_30"), quelle("bgb_195")])
-    # Ordnung (nur die wichtigen; der Rest steht im Bereich Ordnung)
-    for b in (ordnung or {}).get("befunde") or []:
-        if b["schwere"] in ("hoch", "mittel"):
-            neu(b["id"], "ordnung", f"Paperless: {b['titel']} ({b['anzahl']})", b["text"], b["schwere"],
-                beispiele=b.get("beispiele"))
     return h
 
 
@@ -282,8 +277,6 @@ def antworten_anwenden(hs: list[dict[str, Any]], antworten: dict[str, Any], heut
         a = antworten.get(x["id"])
         st = hinw.stand(a, heute)
         x["antwort"] = st if a else None
-        if a and a.get("neu_dazu"):  # abgehakter Paperless-Befund, zu dem Dokumente dazukamen (ab 1.32.0)
-            st["neu_dazu"] = len(a["neu_dazu"])
         x["offen"] = st["offen"]
     reihenfolge = {"hoch": 0, "mittel": 1, "niedrig": 2, "info": 3}
     hs.sort(key=lambda x: (not x["offen"], reihenfolge.get(x["schwere"], 4), x.get("frist") or "9999"))
@@ -342,7 +335,7 @@ def fristen(strom: dict[str, Any], energie: dict[str, Any], wasser: dict[str, An
 
 
 def kennzahlen(strom: dict[str, Any], energie: dict[str, Any], wasser: dict[str, Any], abgaben: dict[str, Any],
-               vorsorge: dict[str, Any], ordnung: dict[str, Any] | None, hs: list[dict[str, Any]],
+               vorsorge: dict[str, Any], hs: list[dict[str, Any]],
                fr: list[dict[str, Any]], heute_iso: str) -> dict[str, Any]:
     akt = strom.get("aktuell") or {}
     prog = strom.get("prognose") or {}
@@ -369,8 +362,6 @@ def kennzahlen(strom: dict[str, Any], energie: dict[str, Any], wasser: dict[str,
         "autarkie_12m": l12.get("autarkie"), "jaz_12m": l12.get("jaz"), "pv_12m": l12.get("pv"),
         "einspeisung_12m": l12.get("einspeisung"), "erloes_12m": l12.get("erloes"),
         "vorsorge": {"erfuellt": vorsorge.get("erfuellt"), "gesamt": vorsorge.get("gesamt"), **zahl("vorsorge")},
-        "ordnung": {"ordnungsgrad": (ordnung or {}).get("ordnungsgrad"), **zahl("ordnung")},
-        "ordnungsgrad": (ordnung or {}).get("ordnungsgrad"),
         # nur Strom, Heizung & PV, Wasser, Grundsteuer & Abgaben (HAUS_BEREICHE)
         "hinweise_offen": len(haus), "hinweise_hoch": sum(1 for x in haus if x["schwere"] == "hoch"),
         "sparpotenzial": round(sum(x.get("ersparnis") or 0 for x in haus), 2),

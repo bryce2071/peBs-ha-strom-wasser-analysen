@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_strom_wasser"
 NAME = "peBs Strom & Wasser"
-VERSION = "1.34.0"
+VERSION = "2.0.0"
 REPO = "https://github.com/bryce2071/peBs-ha-strom-wasser-analysen"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -50,7 +50,6 @@ CONF_WEBDAV = "webdav_eintrag"
 CONF_DRIVE_ORDNER = "drive_ordner"
 CONF_IMAP = "imap_eintrag"
 CONF_INTERVALL = "intervall_stunden"
-CONF_ORDNUNG = "paperless_ordnung"
 # Einstellungen – Energie
 CONF_BEZUG = "netz_bezug"
 CONF_EINSPEISUNG = "netz_einspeisung"
@@ -102,7 +101,6 @@ STANDARD = {
     CONF_DRIVE_ORDNER: "",
     CONF_IMAP: "",
     CONF_INTERVALL: 12,
-    CONF_ORDNUNG: True,
     CONF_BEZUG: "",
     CONF_EINSPEISUNG: "",
     CONF_PV: [],
@@ -126,14 +124,8 @@ DIENST_GRUNDSTEUER = "grundsteuer_eintragen"
 DIENST_ANTWORT = "hinweis_beantworten"
 DIENST_CHECKLISTE = "checkliste_setzen"
 DIENST_PROBELAUF = "probelauf"
-DIENST_ZUSAMMENFUEHREN = "paperless_zusammenfuehren"
-DIENST_PRUEFEN = "paperless_pruefen"  # „Nochmals prüfen“: Paperless-Übersicht sofort neu (ab 1.15.0)
-DIENST_AUFRAEUMEN = "paperless_aufraeumen"  # unbenutzte Tags/Typen, „So lassen“ (ab 1.15.0)
 DIENST_TARIFCHECK_EINTRAGEN = "tarifcheck_eintragen"  # ab 1.30.0: Recherche der Woche (Claude)
 DIENST_TARIFCHECK_EINSTELLEN = "tarifcheck_einstellen"  # ab 1.30.0: Smart Meter, Schwelle (Karte)
-AUFRAEUMEN_AKTIONEN = ("pruefen", "loeschen", "behalten", "nicht_behalten", "wiederherstellen", "ausnehmen",
-                       "einbeziehen")
-ORDNUNG_ARTEN = ("korrespondent", "typ", "tag")
 # ab 1.26.0 die Zustände von „Zu tun“ im peBs Assistenten (hinweise.STATUS), dazu „spaeter“ (mit Tag) und „notiz“;
 # die alten Werte (ignorieren, zuruecksetzen) gelten weiter
 ANTWORTEN = ("offen", "zu_pruefen", "zu_klaeren", "wartet", "spaeter", "erledigt", "hat_sich_erledigt", "abgelehnt",

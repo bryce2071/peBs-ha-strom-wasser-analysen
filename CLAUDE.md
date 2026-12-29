@@ -45,6 +45,13 @@
   zuordnen“ in der Karte, siehe unten).
   Weitere Schreibzugriffe nur nach Rücksprache. Vorsorgedokumente nur an Titel und Überschrift erkennen, nie den Inhalt auswerten oder anzeigen.
 
+## Paperless-Ordnung gehört seit 2.0.0 zum peBs Assistenten
+
+- Umzug auf Wunsch des Nutzers (29.12.2026): Befunde, Zusammenführen, Aufträge an Claude und die Karte
+  `pebs-paperless-ordnung-karte` liegen im Repo peBs-ha-assistent (CLAUDE.md dort: „Paperless-Ordnung ab“). Hier nichts davon
+  neu bauen; diese Integration ändert in Paperless nichts mehr. Die Schlüssel `ordnung_*` im Speicher bleiben, weil der
+  Assistent sie beim ersten Start abholt. Ältere Punkte unten, die die Paperless-Ordnung nennen, sind Geschichte.
+
 ## Aufbau
 
 - Reine Logik ohne Home Assistant (testbar mit `python -m pytest tests`): `auslesen.py` (Dokumenttext → Fakten), `strom.py` (Abrechnungen, Zählerstände, Verträge, Kosten, Prognose, Abschlag, Schlussrechnung), `energie.py` (PV, Wärmepumpe, Wallbox, Einspeisung, Gas), `wasser.py`, `zaehler.py` (Zähler-Tabs: Tagesreihen, mittlere Werte, Prognose), `abgaben.py` (Grundsteuer, Abfall, Rundfunk, Hauskosten), `vorsorge.py` (Checkliste, Erbfolge, Erbschaftsteuer), `ordnung.py` (Paperless-Befunde), `markt.py` (Börsenpreise, fest gegen dynamisch), `auswertung.py` (Hinweise, Fristen, Kennzahlen), `gesamt.py` (alles zusammen), `wissen.py` (Richtwerte, Tarife, Steuerwerte und Quellen mit Stand), `hilfen.py`.
@@ -98,77 +105,6 @@
   `ZAEHLER`, Diagramme `_standVorschau`, `_saeulenSpanne`, `_tageskarte`; Vergleiche mit dem Vorjahr nur bei echten
   Tageswerten. Tests: `tests/test_zaehler.py`.
 - Die Karte bekommt das Ergebnis von `gesamt.berechnen` über den Dienst `daten`; neue Felder dort ergänzen und in der Karte mit `leer()`/`–` absichern.
-- Paperless-Übersicht (`koordinator._inventar`): nach Zeitplan höchstens alle 20 Stunden, beim Aktualisieren von Hand
-  (Dienst `aktualisieren`, Knopf, Karte – `async_aktualisieren(..., uebersicht_neu=True)`, ab 1.14.0) immer, ebenso
-  nach dem Zusammenführen. So verschwinden Befunde, die in Paperless erledigt sind, gleich aus der Karte.
-- Vorschläge der Paperless-Ordnung (`vorschlaege` in `ordnung.analysieren`): jeder steht nur, solange er in Paperless
-  nicht erledigt ist – Felder (`felder` leer), Speicherpfade (`speicherpfade` leer), Ansichten (unter 5) und ab 1.12.2
-  über `ordnung._vorschlaege_erledigt_pruefen`: Workflows (kein aktiver Workflow setzt einen Typ mit „rechnung“ im
-  Namen) und Grundsteuer (kein Dokument mit Tag oder Typ „grundsteuer“; sind Tag „Grundsteuer“ und Typ „Bescheid“ schon
-  angelegt, sagt der Vorschlag, dass nur noch die Bescheide fehlen). Das Ergebnis nutzt auch `ordnung._vorbereitet`
-  (Tags/Typen für offene Vorschläge zählen nicht als unbenutzt). Dafür liest `quellen.paperless_inventar` die Workflows
-  mit – nur lesen, gekürzt mit `ordnung.workflows_kurz`; ohne Recht darauf oder bei einem Fehler `None`, dann bleibt
-  der Vorschlag stehen. Eine gespeicherte Übersicht ohne Schlüssel `workflows` holt `_inventar` sofort neu. Tests:
-  `tests/test_ordnung.py` (`test_workflows_kurz`, `test_vorschlag_…`); in der Karte zugeklappt erklärt („Neu in
-  1.12.2“). Die Vorschläge selbst hat der Nutzer am 13.12.2026 in seinem Paperless umgesetzt (Felder, Speicherpfad
-  „Korrespondent/Jahr/Titel“, Workflows für Strom-/Wasserrechnungen und Grundsteuer-Bescheide, Obertag „Haus/Energie“).
-- `daten` mit `bereich` (ab 1.13.0) liefert nur diesen Teil des Ergebnisses (z. B. `ordnung`) – für Claude im Chat.
-  Befunde der Paperless-Ordnung haben neben `beispiele` (8) alle Dokumente in `dokumente` (bis
-  `ordnung.DOKUMENTE_MAX`); die Karte zeigt 8 und klappt den Rest auf (`_befundDoks`). Titel, Korrespondent und Typ
-  einzelner Dokumente ändert diese Integration nicht (außer beim Zusammenführen oben): Das macht Claude im Chat über
-  peBs Assistent (`paperless_liste`, `paperless_aendern`, ab 1.34.0 `paperless_titel` – nur Administratoren).
-- Aufräumen lassen ab 1.15.0: `ordnung.AKTIONEN` gibt Befunden ein Feld `aktion` (was, knopf); die Karte startet damit
-  `pebs_assistent.paperless_auftrag` (aktion neu, `dokumente` bzw. bei Doppeln `gruppen` aus `ordnung.doppel_gruppen`,
-  Schlüssel `pl-<Befund>`, Herkunft „peBs Strom & Wasser“) und liest Stand, Antwort, `paperless_plan` (Vorschläge,
-  so_lassen) und `paperless_ergebnis` über den Websocket `pebs_assistent/fragen`. Übernehmen, Verwerfen, Rückgängig
-  über denselben Dienst, Abbrechen/Entfernen über `pebs_assistent.auftrag`. Ereignis
-  `pebs_assistent_paperless_geaendert` → `koordinator._paperless_geaendert` (20 s sammeln) → `async_ordnung_pruefen`.
-  Ändern sich Dienst, Felder oder Ergebnis dort, hier mitziehen (Assistent: `aufraeumen.py`, `paperless_regeln.py`).
-  „So lassen“ (`ordnung_ausnahmen` je Befund) und „Behalten“ (`ordnung_behalten`) gehen in `ordnung.analysieren`
-  ein; Tags/Typen, die ein aktiver Workflow vergibt oder die für einen offenen Vorschlag angelegt sind
-  (`ordnung._vorbereitet`), zählen nicht als unbenutzt.
-  Ab 1.15.1 (seit 1.32.0 im Bereich „Erledigt“, siehe unten): Aufträge, deren Befund es nicht mehr gibt, zeigt
-  `_plErledigt` weiter an – mit Ergebnis, Links (Paperless-Adresse aus `ordnung.url`, wenn das Dokument in keinem Befund
-  mehr steht) und „Rückgängig“, bis der Auftrag entfernt wird; `_plFinden` sucht Aufträge über ihre Kennung, nicht
-  über den Befund. Die Vorschau von `paperless_aufraeumen` (`pruefen`) nennt bei einem einzelnen Eintrag den Grund
-  („… lässt sich nicht löschen: 2 Dokumente tragen ihn.“).
-- Von Hand zuordnen ab 1.16.0 (nur Karte, `PL_HAND` – für Befunde mit `aktion.was` korrespondent, ab 1.17.0 auch
-  dokumenttyp; Texte aus `PL_HAND` wort/akk/dem/mehrzahl): Knopf
-  „Von Hand zuordnen“ neben „Claude: …“ klappt `_plHandPanel` auf (Häkchen je Dokument aus `dokumente`, „Alle
-  markieren“ = alle angezeigten, Filter nach Titel; „Claude: so lassen“ aus `paperless_plan.so_lassen`). Namen aller
-  Korrespondenten bzw. Dokumenttypen: `pebs_assistent.paperless_liste` mit `namen: true` (`_plNamenLaden`, 10 Minuten
-  gemerkt).
-  „Zuordnen“ ruft `pebs_assistent.paperless_auftrag` mit `aktion: zuordnen`, `was`, `dokumente`, `korrespondent` bzw.
-  `dokumenttyp` (`PL_HAND[…].feld`; „#Kennung“ aus der Liste oder Name), `anlegen`, herkunft/schluessel `pl-<Befund>` wie bei Claude (ab Assistent
-  1.44.0; die Karte prüft die Option `zuordnen` in den Dienstfeldern). Das Ergebnis kommt als Auftrag mit `hand: true`
-  über `pebs_assistent/fragen` (Rückgängig wie bei Claude), danach `paperless_pruefen`. Zustand je Befund in
-  `this._plHand` (offen, wahl, filter, suche, wert, fertig); Häkchen, Tippen und Treffer ändern nur ihren Teil
-  (`_plHandAuffrischen`), während des Tippens in diesen Feldern wartet `_render` bis zum Verlassen (`_plHandTippt`).
-  Ändern sich Dienst, Felder oder Antwort im Assistenten (`aufraeumen._zuordnen`), hier mitziehen.
-
-## Paperless-Ordnung: Offenes und Erledigtes getrennt (ab 1.32.0)
-
-- Wunsch des Nutzers (28.12.2026): Erledigtes im Reiter Paperless-Ordnung überall zuklappen, nie mit Unerledigtem
-  mischen, nichts ausgrauen (abgehakte Befunde sahen aus, als ließen sich ihre Knöpfe nicht antippen). Neue Bereiche
-  dort genauso bauen.
-- Karte (`_tab_ordnung`): „Was noch zu tun ist“ (`_befund`; `_plPanel` nur mit offenen Aufträgen; `_plOhneBefund` für
-  offene Vorschläge ohne Befund), Vorschläge, dann zugeklappt „Zurückgestellt“ (`pl-spaeter`) und „Erledigt“
-  (`pl-erledigt`, `_plErledigt`: abgehakte Befunde, fertige Aufträge je als Zeile, `_plVerwaltet`). Baustein `_plBereich`
-  (Zustand in `_hBereich`, Aktion `h-bereich`).
-- Offen an einem Auftrag (`_plOffen`): läuft, Antwort neu (`_plNeu`), nicht geklappt (`_plFehler`), Vorschlag ohne
-  Entscheidung, „So lassen“ mit Dokumenten im Befund. Teils erledigt: offener Teil oben, Rest unten
-  (`_plKarte(x, b, fertig)`). `data-nr` ist immer die Stelle in `paperless_plan.vorschlaege`, nicht in der gefilterten
-  Liste. Als gelesen gemeldet wird nur oben – neue Antworten stehen deshalb nie nur im zugeklappten Bereich.
-- Ein abgehakter Befund bleibt oben, solange `_plWartet` (mit Hinweis im Befund); im Menü zählt er dabei nicht.
-- Ab 1.32.1 (Wunsch vom 28.12.2026): Zugeklappte Bereiche („Erledigt“, „Zurückgestellt“, auch `_hBereichHtml`) zeigen die
-  Anzahl nur als Text in Klammern, nie als `.g-zahl` – die Zahl erschien beim Nutzer trotz `.g-zahl.grau` orange (geprüft:
-  „peBs Menü-Zahlen“ färbt bei `bereiche: true` alle `.g-zahl` der Karte orange, solange der Unterpunkt mitzählt) und sah nach Unerledigtem aus. Fertige Aufträge: `_plText`/`PL_FERTIG`
-  („Posteingang abgearbeitet“; Texte aus `paperless_regeln.AUFGABEN` im Assistenten – neue dort auch hier ergänzen), sonst
-  „teilweise erledigt“ (`_plGanzFertig`).
-- Wieder öffnen: Beim Abhaken merkt sich die Antwort die Dokumente (`dokumente`, `ordnung.gesehen`); kommen neue dazu,
-  macht `ordnung.wieder_offen` (in `gesamt.berechnen`, gespeichert in `koordinator.async_aktualisieren`) daraus status
-  offen, von „neu“, `neu_dazu`. Antworten ohne `dokumente`: Vergleich mit `added`. „ignoriert“/„abgelehnt“ bleiben zu.
-  Tests: `tests/test_ordnung.py` (`test_wieder_offen…`).
 
 ## Grundlagen aus der Entstehung (1.0.0–1.0.3, 5./6.12.2026)
 
@@ -212,51 +148,6 @@ Entschieden beim ersten Lauf mit echten Daten – nicht zurückdrehen, ohne den 
   Tabelle in der Karte zeigt nur Posten rund ums Haus (`HAUS_POSTEN`, Feld `haus`).
 - Prüfen vor einem Release: `python -m pytest tests`, `node --check` für die Karte und – wo möglich – die Karte mit
   einem echten Ergebnis (Dienst `daten`) im Browser ansehen; echte Ergebnisse dafür nur lokal, nie ins Repo.
-
-## Paperless-Posteingang: Regel und Tag-Vergabe in Home Assistant (seit 14.12.2026, nicht in diesem Repo)
-
-- Wunsch des Nutzers (14.12.2026): Paperless soll Dokumente selbst ablegen und aus dem Posteingang nehmen; im
-  Posteingang bleibt nur, was sich nicht automatisch zuordnen lässt. Umgesetzt außerhalb dieser Integration – beim
-  Arbeiten an der Paperless-Ordnung nichts davon doppelt bauen:
-  - Automation „Paperless: zugeordnete Dokumente aus dem Posteingang nehmen“ (bei jeder Änderung des Sensors
-    „Dokumente im Posteingang“ der Paperless-ngx-Integration und alle 30 Minuten, nicht in den ersten 3 Minuten nach
-    einem Neustart) löst seit 26.12.2026 das Ereignis `pebs_paperless_posteingang` aus; darauf hört
-    `pyscript/paperless_ordnung.py` (Dienst `pyscript.paperless_ordnung_posteingang`). Regel: Der Posteingangs-Tag
-    fällt weg, sobald Korrespondent, Dokumenttyp und mindestens ein inhaltlicher Tag gesetzt sind (`_ToDo`,
-    `HA-Import` und `Bezahlt` zählen nicht). Betrachtet werden nur Dokumente, die seit dem Start dazukamen oder damals
-    im Posteingang lagen; legt der Nutzer ein Dokument selbst zurück, bleibt es dort. Entfernt nur den
-    Posteingangs-Tag (`bulk_edit` mit `modify_tags`), überschreibt keine Tags. Zustand:
-    `pyscript/paperless_posteingang.json`; zurücklegen: `pyscript.paperless_ordnung_posteingang_zurueck`.
-  - Ein Paperless-Workflow ging dafür nicht: Workflow-Filter prüfen nur bestimmte Korrespondenten bzw. Typen, nicht
-    „irgendeiner gesetzt“.
-  - Geplante Claude-Aufgabe „Paperless – Tags vergeben“ (täglich 07:13 und 20:13): gibt Posteingangs-Dokumenten ohne
-    inhaltlichen Tag 1–3 Tags (`pyscript.paperless_ordnung_tags_setzen`), legt keine an, entfernt nichts
-    (Stand 29.12.2026; selbst anlegen dürfte sie erst nach Freigabe des Nutzers).
-  - In Paperless stehen Korrespondenten und Dokumenttypen seit 14.12.2026 auf Zuweisung „Automatisch“, Tags bewusst
-    nicht (sonst hängt Paperless an Importe des peBs Assistenten eigene Tags). Neue Korrespondenten und Typen deshalb
-    mit „Automatisch“ anlegen (wie „… neu anlegen“ ab 1.16.0).
-- Karte ab 1.33.0 (Wunsch vom 28.12.2026: „Fakten, keine Vermutungen – pro Dokument eine Zeile, darunter was gut und
-  schlecht ist“): `ordnung.eingang_stand` (gesetzt/fehlt je Dokument), `tag_auswahl` (die drei häufigsten Tags
-  ähnlicher Dokumente, nur Zählung – nie „passend“ nennen), `STATUS_TAGS` = dieselben Ausnahmen wie die Regel oben – dort mitziehen. Karte:
-  `_eingangZeilen`, `_eingangLaden` (Dienste `pebs_assistent.dokument_stand` ab 1.101.0 und `pebs_einkaeufe.bon_stand` ab
-  1.11.0; fehlen sie, entfallen nur deren Zeilen), `_eingangTag` (`pyscript.paperless_ordnung_tags_setzen`). Titel öffnen
-  den Persönlichen Assistenten, nicht Paperless – auch in den anderen Befunden (nur Unbekanntes öffnet Paperless).
-- Fertige Aufträge ab 1.34.0 (Wunsch vom 29.12.2026: „1 Dokument geändert“, „Schon erledigt“ sagten nicht, welches Dokument
-  und ob alles stimmt): `_plFakten` zeigt je Dokument des Auftrags, was Claude eintrug bzw. „Nichts geändert“, und den
-  Stand von jetzt (`_eingangLaden` holt für `_plDokIds` zusätzlich `pebs_assistent.paperless_liste`; `_dokOrte`: Drive,
-  Aufgaben, `bon_stand` mit `artikel` ab Einkäufe 1.12.0). `keinEinkauf` nennt den Grund, wenn ein Beleg bewusst nicht in
-  Einkäufe geht – dieselbe Regel wie `EINKAUF_ANLEITUNG` im Assistenten, dort mitziehen. `_plErgebnis` zeigt die alte
-  Liste nur noch bei Doppeln. Neue Tags legt der Assistent ab 1.104.0 selbst an.
-- `koordinator._eingang_ablegen`: beim Prüfen Vollständiges sofort ablegen lassen (ruft die Regel oben einmal);
-  `_eingang_geaendert`: Zähler „Dokumente im Posteingang“ der Paperless-ngx-Integration ändert sich → neu prüfen.
-- Dokumente bleiben immer in Paperless; es fällt nur der Posteingangs-Tag weg. Nur bestätigte Doppel → Papierkorb.
-- Weitere Hilfsdienste für Claude im Chat in derselben Datei (Präfix `pyscript.paperless_ordnung_`): `liste`, `text`,
-  `lesen` (nur lesen), `tags_setzen`, `tags_entfernen`, `tag_anlegen`, `papierkorb`, `zuordnung_automatisch`,
-  `rueckgaengig`, `pruefen`; Protokoll `pyscript/paperless_ordnung_protokoll.json`. Den Paperless-Schlüssel nehmen sie
-  aus der Paperless-ngx-Integration von Home Assistant.
-- Dashboard „Persönlicher Assistent“, Reiter Paperless-Ordnung: Die Karte steht in einem `vertical-stack` mit
-  zugeklappten Erklärungen darunter („Neu (15.12.2026)“ und „Neu (14.12.2026): Der Posteingang räumt sich selbst auf“)
-  – beim Ändern des Dashboards erhalten.
 
 ## Zahlen vom Menü bis zum Eintrag (ab 1.22.0, Regel für alle peBs-Karten)
 
