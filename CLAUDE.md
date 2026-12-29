@@ -230,7 +230,8 @@ Entschieden beim ersten Lauf mit echten Daten – nicht zurückdrehen, ohne den 
   - Ein Paperless-Workflow ging dafür nicht: Workflow-Filter prüfen nur bestimmte Korrespondenten bzw. Typen, nicht
     „irgendeiner gesetzt“.
   - Geplante Claude-Aufgabe „Paperless – Tags vergeben“ (täglich 07:13 und 20:13): gibt Posteingangs-Dokumenten ohne
-    inhaltlichen Tag 1–3 vorhandene Tags (`pyscript.paperless_ordnung_tags_setzen`), legt keine an, entfernt nichts.
+    inhaltlichen Tag 1–3 Tags (`pyscript.paperless_ordnung_tags_setzen`), entfernt nichts; fehlende legt sie seit
+    29.12.2026 selbst an (`paperless_ordnung_tag_anlegen`), wenn es nichts Ähnliches gibt.
   - In Paperless stehen Korrespondenten und Dokumenttypen seit 14.12.2026 auf Zuweisung „Automatisch“, Tags bewusst
     nicht (sonst hängt Paperless an Importe des peBs Assistenten eigene Tags). Neue Korrespondenten und Typen deshalb
     mit „Automatisch“ anlegen (wie „… neu anlegen“ ab 1.16.0).
@@ -240,6 +241,12 @@ Entschieden beim ersten Lauf mit echten Daten – nicht zurückdrehen, ohne den 
   `_eingangZeilen`, `_eingangLaden` (Dienste `pebs_assistent.dokument_stand` ab 1.101.0 und `pebs_einkaeufe.bon_stand` ab
   1.11.0; fehlen sie, entfallen nur deren Zeilen), `_eingangTag` (`pyscript.paperless_ordnung_tags_setzen`). Titel öffnen
   den Persönlichen Assistenten, nicht Paperless – auch in den anderen Befunden (nur Unbekanntes öffnet Paperless).
+- Fertige Aufträge ab 1.34.0 (Wunsch vom 29.12.2026: „1 Dokument geändert“, „Schon erledigt“ sagten nicht, welches Dokument
+  und ob alles stimmt): `_plFakten` zeigt je Dokument des Auftrags, was Claude eintrug bzw. „Nichts geändert“, und den
+  Stand von jetzt (`_eingangLaden` holt für `_plDokIds` zusätzlich `pebs_assistent.paperless_liste`; `_dokOrte`: Drive,
+  Aufgaben, `bon_stand` mit `artikel` ab Einkäufe 1.12.0). `keinEinkauf` nennt den Grund, wenn ein Beleg bewusst nicht in
+  Einkäufe geht – dieselbe Regel wie `EINKAUF_ANLEITUNG` im Assistenten, dort mitziehen. `_plErgebnis` zeigt die alte
+  Liste nur noch bei Doppeln. Neue Tags legt der Assistent ab 1.104.0 selbst an.
 - `koordinator._eingang_ablegen`: beim Prüfen Vollständiges sofort ablegen lassen (ruft die Regel oben einmal);
   `_eingang_geaendert`: Zähler „Dokumente im Posteingang“ der Paperless-ngx-Integration ändert sich → neu prüfen.
 - Dokumente bleiben immer in Paperless; es fällt nur der Posteingangs-Tag weg. Nur bestätigte Doppel → Papierkorb.

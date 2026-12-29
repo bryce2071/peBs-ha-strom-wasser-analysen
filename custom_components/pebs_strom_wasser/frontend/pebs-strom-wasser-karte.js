@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.33.2";
+const VERSION = "1.34.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -52,6 +52,17 @@ const plSuchen = (liste, text) => {
 };
 // Auftragstexte aus peBs Assistent (paperless_regeln.AUFGABEN) → so heißen sie, wenn alles erledigt ist (ab 1.32.1).
 // „Tags vergeben“ und „Sprechende Titel vergeben“ passen für beides.
+// Zeile mit ✓/✗ je Dokument (Posteingang ab 1.33.0, fertige Aufträge ab 1.34.0); gut: true | false | null (läuft) | "info"
+const E_PUNKT = (gut, text) => (gut === "info" ? `<li class="info"><ha-icon icon="mdi:information-outline"></ha-icon><span>${text}</span></li>` : `<li class="${gut === null ? "offen" : gut ? "gut" : "fehlt"}"><ha-icon icon="${gut === null ? "mdi:progress-clock" : gut ? "mdi:check" : "mdi:close"}"></ha-icon><span>${text}</span></li>`);
+// Tags ohne inhaltliche Aussage (wie ordnung.STATUS_TAGS, dazu der Posteingangs-Tag)
+const E_STATUS_TAGS = ["_neu", "_todo", "ha-import", "bezahlt"];
+// Belege, die bewusst nicht in peBs Einkäufe gehen (logik.EINKAUF_ANLEITUNG im Assistenten) – leer = müsste dort sein
+const keinEinkauf = (d) => {
+  const text = `${(d.tags || []).join(" ")} ${d.titel}`;
+  if (/restaurant|imbiss|caf[eé]|gasth(aus|of)|pizzeria/i.test(text)) return "Nicht in Einkäufe: Restaurant- und Imbissbelege gehen dort bisher nicht hin";
+  if (/tanken|tankquittung|tankbeleg/i.test(text)) return "Nicht in Einkäufe: Tankbelege gehen ins Fahrtenbuch";
+  return /quittung/i.test(d.titel) && !/kassen(bon|zettel)/i.test(`${d.typ} ${d.titel}`) ? "Nicht in Einkäufe: als Quittung erkannt, nicht als Kassenzettel" : "";
+};
 const PL_FERTIG = { "Posteingang abarbeiten": "Posteingang abgearbeitet", "Korrespondenten zuordnen": "Korrespondenten zugeordnet", "Dokumenttypen zuordnen": "Dokumenttypen zugeordnet", "Ausstellungsdatum prüfen": "Ausstellungsdatum geprüft", "Mögliche Doppel prüfen": "Mögliche Doppel geprüft" };
 const BEFUND_NAMEN = { ordnung_posteingang: "Dokumente im Posteingang", ordnung_unplausibel: "Unplausibles Ausstellungsdatum", ordnung_dateiname: "Titel sieht aus wie ein Dateiname", ordnung_doppelt: "Mögliche Doppel", ordnung_ohne_typ: "Ohne Dokumenttyp", ordnung_ohne_korr: "Ohne Korrespondent", ordnung_ohne_tag: "Ohne Tag" };
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
@@ -3118,6 +3129,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "<b>Neu in 1.11 – eigene Karte:</b> Erbe &amp; Vorsorge war bisher ein Bereich der Karte Strom &amp; Wasser und steht jetzt für sich: Karte „peBs Erbe &amp; Vorsorge“ (<code>type: custom:pebs-vorsorge-karte</code>), im Dashboard Finanzen als eigener Tab „Erbe &amp; Vorsorge“. Die Hinweise zu Testament, Vorsorgevollmacht, Sorgerechtsverfügung und Co. stehen nur noch hier, nicht mehr in „Das Wichtigste jetzt“ von Strom &amp; Wasser. Häkchen, Notizen, Antworten und angelegte Aufgaben sind dieselben wie vorher.",
       ],
       ordnung: [
+        "<b>Neu in 1.34 – Fakten zu jedem Dokument eines Auftrags:</b> Hat Claude einen Auftrag erledigt, steht jetzt <b>jedes Dokument einzeln</b> da, auch wenn nichts zu ändern war: Titel zum Antippen, was Claude eingetragen hat, und wie es jetzt aussieht – Absender, Dokumenttyp, Tags, Ort in Synology Drive. Bei Kassenzetteln siehst du, ob sie in <b>Einkäufe</b> angekommen sind und in welcher Kategorie jede Zeile zählt; gehört ein Beleg dort nicht hin (Tanken, Restaurant), steht der Grund dabei. <b>Fehlende Tags legt Claude jetzt selbst an</b> (z. B. „Lotto“) und setzt sie; nur wenn es schon einen ähnlichen gibt, fragt er vorher.",
         "<b>Neu in 1.33 – Posteingang mit Fakten:</b> Jedes Dokument im Posteingang hat eine eigene Zeile. Darunter steht mit ✓ und ✗, was gesetzt ist und was fehlt (Absender, Dokumenttyp, Tag – beim Tag auch, welche Tags ähnliche Dokumente tragen, zum Antippen), wo die Datei in Synology Drive liegt und ob Aufgaben offen sind. Bei Kassenzetteln: ob er in Einkäufe angekommen ist, ob die Summe stimmt und welche Zeilen nicht lesbar waren – <b>„Zeilen mit Bild eintragen“</b> springt zum Formular mit dem Bild der Zeile. Antippen öffnet das Dokument im <b>Persönlichen Assistenten</b>, auch bei den anderen Befunden; nur was er nicht kennt, öffnet sich in Paperless.",
         "<b>Was mit den Dokumenten passiert:</b> Sie bleiben immer in Paperless. Sind Absender, Dokumenttyp und ein inhaltlicher Tag gesetzt, verlieren sie nur die Markierung „Posteingang“ und verschwinden damit hier – das passiert jetzt auch sofort beim Prüfen. Gelöscht wird nichts; nur bestätigte Doppel kommen in den Papierkorb. Was über den Persönlichen Assistenten kam, liegt zusätzlich in Synology Drive.",
         "<b>Neu in 1.32.1 – Erledigtes sieht erledigt aus:</b> Hinter <b>„Erledigt“</b> und „Zurückgestellt“ steht die Anzahl nur noch in Klammern, z. B. „Erledigt (3)“ – eine orange Zahl heißt immer: Hier ist noch etwas offen. Fertige Aufträge heißen auch so: <b>„Posteingang abgearbeitet“</b> statt „Posteingang abarbeiten“. Wartet noch ein Teil auf dich oder gab es Fehler, steht „teilweise erledigt“ dabei. „Teil 1 von 2“ heißt: Es waren mehr als 20 Dokumente, Claude hat sie in zwei Paketen bearbeitet.",
@@ -3213,6 +3225,7 @@ class PebsStromWasserKarte extends HTMLElement {
     if (a === "zusammenfuehren") return this._zusammenfuehren(el);
     if (a === "pl-pruefen") return this._plPruefen(el);
     if (a === "eingang-oeffnen") return this._eingangOeffnen({ ansicht: "dokument", dokument: el.dataset.dok });
+    if (a === "eingang-bon") return this._eingangBon(el.dataset.bon);
     if (a === "eingang-zeilen") return this._eingangOeffnen({ ansicht: "entscheiden", ziel: "pebs_einkaeufe", gruppe: "kategorie" });
     if (a === "eingang-tag") return this._eingangTag(el);
     if (a === "pl-claude") return this._plStarten(el);
@@ -4652,16 +4665,24 @@ class PebsStromWasserKarte extends HTMLElement {
 
   async _eingangLaden() {
     // alle Befunde: Auch dort öffnet ein Titel das Dokument im Assistenten, wenn er es kennt
-    const ids = [...new Set((this._d?.ordnung?.befunde || []).flatMap((b) => (b.dokumente || []).map((x) => x.id)))];
-    if (!ids.length || !this._hass || this._eingangLaeuft) return;
+    // ab 1.34.0 dazu die Dokumente fertiger Aufträge – mit Absender, Typ und Tags von jetzt (paperless_liste)
+    const auftrag = this._plDokIds();
+    const ids = [...new Set([...(this._d?.ordnung?.befunde || []).flatMap((b) => (b.dokumente || []).map((x) => x.id)), ...auftrag])];
+    if (!ids.length || !this._hass) return;
+    if (this._eingangLaeuft) { this._eingangNochmal = true; return; }
     this._eingangLaeuft = true;
     const hole = async (domain, service) => {
       if (!this._hass.services?.[domain]?.[service]) return null;
       try { return await this._ruf(domain, service, { paperless_ids: ids }); } catch (_err) { return null; }
     };
-    const [dok, bon] = await Promise.all([hole(ASSISTENT, "dokument_stand"), hole("pebs_einkaeufe", "bon_stand")]);
+    const holeJetzt = async () => {
+      if (!auftrag.length || !this._hass.services?.[ASSISTENT]?.paperless_liste) return null;
+      try { return await this._ruf(ASSISTENT, "paperless_liste", { ids: auftrag, anzahl: 100, textlaenge: 0 }); } catch (_err) { return null; }
+    };
+    const [dok, bon, jetzt] = await Promise.all([hole(ASSISTENT, "dokument_stand"), hole("pebs_einkaeufe", "bon_stand"), holeJetzt()]);
     this._eingangLaeuft = false;
-    const neu = { dok: dok?.dokumente || null, bon: bon?.bons || null };
+    if (this._eingangNochmal) { this._eingangNochmal = false; setTimeout(() => this._eingangLaden(), 0); }
+    const neu = { dok: dok?.dokumente || null, bon: bon?.bons || null, jetzt: jetzt?.dokumente ? Object.fromEntries(jetzt.dokumente.map((x) => [String(x.paperless_id), x])) : null };
     const stand = JSON.stringify(neu);
     if (stand === this._eingangText) return;
     this._eingangText = stand;
@@ -4671,13 +4692,11 @@ class PebsStromWasserKarte extends HTMLElement {
 
   _eingangZeilen(b, alle) {
     const st = this._eingang || {};
-    const punkt = (gut, text) => (gut === "info" ? `<li class="info"><ha-icon icon="mdi:information-outline"></ha-icon><span>${text}</span></li>` : `<li class="${gut === null ? "offen" : gut ? "gut" : "fehlt"}"><ha-icon icon="${gut === null ? "mdi:progress-clock" : gut ? "mdi:check" : "mdi:close"}"></ha-icon><span>${text}</span></li>`);
+    const punkt = E_PUNKT;
     const WOHER = { absender_typ: "vom selben Absender und Typ", typ: "vom selben Dokumenttyp", absender: "vom selben Absender" };
     const wartet = new Set(this._plAuftraege(b).flatMap((x) => this._plVorschlaege(x, true).flatMap(([v]) => v.dokumente || [])).map((x) => Number(x?.id ?? x?.paperless_id ?? x)));
     return `<div class="eingang">${alle.map((d) => {
       const dok = st.dok?.[String(d.id)];
-      const bon = st.bon?.[String(d.id)];
-      const kassenzettel = bon || /kassen(bon|zettel)/i.test(`${d.typ} ${d.titel}`);
       const punkte = [];
       punkte.push(d.korrespondent ? punkt(true, `Absender: ${esc(d.korrespondent)}`) : punkt(false, "Absender fehlt – es ist kein Korrespondent eingetragen"));
       punkte.push(d.typ ? punkt(true, `Dokumenttyp: ${esc(d.typ)}`) : punkt(false, "Dokumenttyp fehlt – es ist keiner eingetragen"));
@@ -4690,25 +4709,7 @@ class PebsStromWasserKarte extends HTMLElement {
           : " Unten vergibt ihn „Claude: Fehlendes ergänzen“."}`));
       }
       if (wartet.has(Number(d.id))) punkte.push(punkt(null, "Vorschlag von Claude steht unten – dein OK fehlt noch"));
-      if (st.dok) {
-        if (!dok) punkte.push(punkt("info", `Kam nicht über den Persönlichen Assistenten – er kennt es nicht und hat es nicht nach Synology Drive gelegt.${d.url ? ` <a href="${esc(d.url)}" target="_blank" rel="noopener">In Paperless ansehen</a>` : ""}`));
-        else {
-          punkte.push(dok.drive ? punkt(true, `Synology Drive${dok.einsortiert ? "" : " (noch nicht einsortiert)"}: ${esc(dok.drive)}`) : punkt(false, "Liegt nicht in Synology Drive"));
-          if (!dok.ausgewertet) punkte.push(punkt(null, "Von Claude noch nicht ausgewertet"));
-          else punkte.push(dok.aufgaben ? punkt(null, `${dok.aufgaben} offene Aufgabe${dok.aufgaben === 1 ? "" : "n"}`) : punkt(true, "Keine offenen Aufgaben"));
-        }
-      }
-      if (st.bon && kassenzettel) {
-        if (!bon) punkte.push(punkt(false, "Kassenzettel ist nicht in Einkäufe angekommen"));
-        else {
-          const u = bon.unlesbar || [];
-          const n = bon.zeilen;
-          punkte.push(bon.zaehlt ? punkt(true, `Kassenzettel in Einkäufe: ${n} Zeile${n === 1 ? "" : "n"}`) : punkt(null, "Kassenzettel in Einkäufe, zählt dort nicht mit (so eingestellt)"));
-          punkte.push(bon.stimmt ? punkt(true, `Summe stimmt: ${eur(bon.summe)}`) : punkt(false, `Summe stimmt nicht: auf dem Bon ${eur(bon.summe)}, Abweichung ${eur(bon.differenz)}`));
-          if (!u.length) punkte.push(punkt(true, "Jede Zeile gelesen"));
-          else punkte.push(punkt(bon.liest_neu ? null : false, `<b>${u.length} von ${n} Zeilen nicht lesbar:</b> ${u.map((x) => `Zeile ${x.nr} (${eur(x.preis)})`).join(", ")}${bon.liest_neu ? " – Claude liest sie gerade noch einmal am Bild" : ""}<div class="knoepfe klein"><button class="knopf" data-aktion="eingang-zeilen"><ha-icon icon="mdi:receipt-text-edit-outline"></ha-icon><span>Zeilen mit Bild eintragen</span></button></div>`));
-        }
-      }
+      punkte.push(...this._dokOrte(d, punkt));
       const fehlt = punkte.filter((x) => x.startsWith('<li class="fehlt"')).length;
       const offen = punkte.filter((x) => x.startsWith('<li class="offen"')).length;
       const urteil = fehlt ? `<span class="chip fehlt">${fehlt} offen</span>` : offen ? `<span class="chip">läuft</span>` : `<span class="chip gut">alles in Ordnung</span>`;
@@ -4716,6 +4717,101 @@ class PebsStromWasserKarte extends HTMLElement {
       return `<div class="e-dok"><div class="e-kopf">${dok ? `<button class="link" data-aktion="eingang-oeffnen" data-dok="${esc(dok.dokument)}" title="Im Persönlichen Assistenten öffnen">${titel}</button>` : `<b>${titel}</b>`}${urteil}</div>
         <ul class="klein e-punkte">${punkte.join("")}</ul>${!d.fehlt.length ? `<div class="klein">Vollständig – Home Assistant nimmt es von selbst aus dem Posteingang. Hast du es selbst dorthin zurückgelegt, bleibt es liegen.</div>` : ""}</div>`;
     }).join("")}</div>`;
+  }
+
+  // Wo ein Dokument noch angekommen ist: Synology Drive, Aufgaben, Einkäufe (für Posteingang und fertige Aufträge)
+  _dokOrte(d, punkt) {
+    const st = this._eingang || {};
+    const dok = st.dok?.[String(d.id)];
+    const bon = st.bon?.[String(d.id)];
+    const kassenzettel = bon || /kassen(bon|zettel)|quittung/i.test(`${d.typ} ${d.titel}`);
+    const punkte = [];
+    if (st.dok) {
+      if (!dok) punkte.push(punkt("info", `Kam nicht über den Persönlichen Assistenten – er kennt es nicht und hat es nicht nach Synology Drive gelegt.${d.url ? ` <a href="${esc(d.url)}" target="_blank" rel="noopener">In Paperless ansehen</a>` : ""}`));
+      else {
+        punkte.push(dok.drive ? punkt(true, `Synology Drive${dok.einsortiert ? "" : " (noch nicht einsortiert)"}: ${esc(dok.drive)}`) : punkt(false, "Liegt nicht in Synology Drive"));
+        if (!dok.ausgewertet) punkte.push(punkt(null, "Von Claude noch nicht ausgewertet"));
+        else punkte.push(dok.aufgaben ? punkt(null, `${dok.aufgaben} offene Aufgabe${dok.aufgaben === 1 ? "" : "n"}`) : punkt(true, "Keine offenen Aufgaben"));
+      }
+    }
+    if (st.bon && kassenzettel) {
+      const nie = bon ? "" : keinEinkauf(d);
+      if (!bon && nie) punkte.push(punkt("info", nie));
+      else if (!bon) punkte.push(punkt(false, "Kassenzettel ist nicht in Einkäufe angekommen"));
+      else {
+        const u = bon.unlesbar || [];
+        const n = bon.zeilen;
+        punkte.push(bon.zaehlt ? punkt(true, `Kassenzettel in Einkäufe: ${n} Zeile${n === 1 ? "" : "n"}`) : punkt(null, "Kassenzettel in Einkäufe, zählt dort nicht mit (so eingestellt)"));
+        punkte.push(bon.stimmt ? punkt(true, `Summe stimmt: ${eur(bon.summe)}`) : punkt(false, `Summe stimmt nicht: auf dem Bon ${eur(bon.summe)}, Abweichung ${eur(bon.differenz)}`));
+        if ((bon.artikel || []).length) {
+          const auf = `<ul>${bon.artikel.map((q) => `<li>${esc(q.name)}, ${eur(q.preis)} → <b>${esc(q.kategorie)}</b></li>`).join("")}</ul><button class="link" data-aktion="eingang-bon" data-bon="${esc(bon.bon)}">Kassenzettel in Einkäufe öffnen</button>`;
+          const key = `e-art-${d.id}`; // bis 5 Zeilen gleich sichtbar, sonst zugeklappt
+          this._offenMerken();
+          punkte.push(punkt("info", bon.artikel.length <= 5 ? `So zählt es in Einkäufe:${auf}` : `<details class="pl-details" data-hilfe="${esc(key)}"${this._hilfeOffen.has(key) ? " open" : ""}><summary>So zählen die ${bon.artikel.length} Artikel in Einkäufe</summary>${auf}</details>`));
+        }
+        if (!u.length) punkte.push(punkt(true, "Jede Zeile gelesen"));
+        else punkte.push(punkt(bon.liest_neu ? null : false, `<b>${u.length} von ${n} Zeilen nicht lesbar:</b> ${u.map((x) => `Zeile ${x.nr} (${eur(x.preis)})`).join(", ")}${bon.liest_neu ? " – Claude liest sie gerade noch einmal am Bild" : ""}<div class="knoepfe klein"><button class="knopf" data-aktion="eingang-zeilen"><ha-icon icon="mdi:receipt-text-edit-outline"></ha-icon><span>Zeilen mit Bild eintragen</span></button></div>`));
+      }
+    }
+    return punkte;
+  }
+
+  // ------------------------------------------------------------------ Fertige Aufträge: Fakten je Dokument (ab 1.34.0)
+  // Wunsch vom 29.12.2026: bei jedem Dokument eines Auftrags sehen, welches es ist, was Claude gemacht hat und wie es jetzt
+  // in Paperless und Einkäufe steht – auch wenn nichts zu ändern war („Schon erledigt“).
+
+  _plDokIds() {
+    const alle = (this._plListe || []).flatMap((f) => (f.auftraege || []).filter((x) => x.paperless && x.paperless.was !== "doppel" && x.status === "beantwortet").slice(-3).reverse());
+    return [...new Set(alle.flatMap((x) => (x.paperless.dokumente || []).map(Number)))].slice(0, 100);
+  }
+
+  _plFakten(x) {
+    const ids = (x.paperless?.dokumente || []).map(Number);
+    if (!ids.length || x.paperless.was === "doppel" || this._plInArbeit(x)) return "";
+    const st = this._eingang || {};
+    const pe = x.paperless_ergebnis || {};
+    const punkt = E_PUNKT;
+    let ergaenzt = 0;
+    let probleme = 0;
+    const zeilen = ids.map((id) => {
+      const j = st.jetzt?.[String(id)];
+      const dok = st.dok?.[String(id)];
+      const g = (pe.geaendert || []).filter((y) => Number(y.paperless_id) === id);
+      const f = (pe.fehler || []).filter((y) => Number(y.paperless_id) === id);
+      const u = (pe.uebersprungen || []).filter((y) => Number(y.paperless_id) === id);
+      const s = ((x.paperless_plan || {}).so_lassen || []).find((y) => Number(y.paperless_id) === id);
+      const punkte = [];
+      if (f.length) { probleme += 1; punkte.push(...f.map((y) => punkt(false, `Nicht geklappt: ${esc(y.text || "")}`))); }
+      if (g.length) {
+        ergaenzt += 1;
+        punkte.push(...g.map((y) => punkt(!y.zurueck || "info", `<b>${x.hand ? "Von Hand" : "Claude hat"} eingetragen:</b> ${esc(y.text || "")}${y.herkunft ? ` (${esc(y.herkunft)})` : ""}${y.zurueck ? " – wieder zurückgenommen" : ""}`)));
+      } else if (!f.length) punkte.push(punkt("info", `<b>Nichts geändert</b>${s?.grund ? `: ${esc(s.grund)}` : u[0]?.grund ? `: ${esc(u[0].grund)}` : " – es war schon alles eingetragen"}`));
+      const d = { id, titel: j?.titel || g[0]?.titel || dok?.titel || "", typ: j?.dokumenttyp || "", tags: [] };
+      if (j) {
+        d.tags = (j.tags || []).filter((t) => !E_STATUS_TAGS.includes(String(t).toLowerCase()));
+        punkte.push(punkt(!!j.korrespondent, j.korrespondent ? `Absender: ${esc(j.korrespondent)}` : "Absender fehlt"));
+        punkte.push(punkt(!!j.dokumenttyp, j.dokumenttyp ? `Dokumenttyp: ${esc(j.dokumenttyp)}` : "Dokumenttyp fehlt"));
+        punkte.push(punkt(d.tags.length ? true : s ? "info" : false, d.tags.length ? `Tags: ${d.tags.map(esc).join(", ")}` : s ? "Kein inhaltlicher Tag – bewusst so gelassen" : "Tag fehlt"));
+      } else if (st.jetzt) punkte.push(punkt("info", "Liegt nicht mehr in Paperless (gelöscht oder im Papierkorb)"));
+      if (j || !st.jetzt) punkte.push(...this._dokOrte(d, punkt));
+      const fehlt = punkte.filter((y) => y.startsWith('<li class="fehlt"')).length;
+      const titel = `${esc(d.titel || `Dokument ${id}`)}${j?.datum ? ` <span class="klein">${esc(datum(j.datum))}</span>` : ""}`;
+      const kopf = dok ? `<button class="link" data-aktion="eingang-oeffnen" data-dok="${esc(dok.dokument)}" title="Im Persönlichen Assistenten öffnen">${titel}</button>` : `<b>${this._plDok(id, d.titel, j?.link || "")}</b>`;
+      return `<div class="e-dok"><div class="e-kopf">${kopf}${fehlt ? `<span class="chip fehlt">${fehlt} offen</span>` : j ? `<span class="chip gut">vollständig</span>` : ""}</div><ul class="klein e-punkte">${punkte.join("")}</ul></div>`;
+    });
+    const n = ids.length;
+    const rest = n - ergaenzt - probleme;
+    const summe = [ergaenzt ? `${ergaenzt} ergänzt` : "", rest > 0 ? `${rest} unverändert` : "", probleme ? `${probleme} mit Fehler` : ""].filter(Boolean).join(", ");
+    const key = `pl-fakten-${x.id}`;
+    this._offenMerken();
+    const mehr = zeilen.length > 5 ? `<details class="pl-details" data-hilfe="${esc(key)}"${this._hilfeOffen.has(key) ? " open" : ""}><summary>Weitere ${zeilen.length - 5} zeigen</summary><div class="eingang">${zeilen.slice(5).join("")}</div></details>` : "";
+    return `<div class="klein"><b>${n} Dokument${n === 1 ? "" : "e"} geprüft: ${summe}</b> – so stehen sie jetzt da:</div><div class="eingang">${zeilen.slice(0, 5).join("")}</div>${mehr}`;
+  }
+
+  async _eingangBon(bon) {
+    const pe = window.pebsEinkaeufe;
+    const ok = pe?.oeffnen ? await pe.oeffnen(this._hass, { bon }) : false;
+    if (ok === false) this._meldung("Die Karte von Einkäufe steht auf keinem Dashboard.");
   }
 
   async _eingangOeffnen(ziel) {
@@ -4766,6 +4862,7 @@ class PebsStromWasserKarte extends HTMLElement {
       const vorher = this._plStand;
       this._plStand = neu;
       this._plListe = liste;
+      if (this._karte === "ordnung") this._eingangLaden(); // Fakten zu den Dokumenten der Aufträge (ab 1.34.0)
       if (vorher !== undefined || liste?.length) this._render();
     }
     if (offen && this.isConnected !== false) this._plUhr = setTimeout(() => this._plFragenLaden(), 15000);
@@ -4965,7 +5062,10 @@ class PebsStromWasserKarte extends HTMLElement {
       const zeile = [`${geaendert.length} Dokument${geaendert.length === 1 ? "" : "e"} geändert`, uebersprungen.length ? `${uebersprungen.length} übersprungen` : "", fehler.length ? `${fehler.length} mit Fehler` : ""].filter(Boolean).join(" · ");
       const key = `pl-erg-${x.id}`;
       this._offenMerken();
-      if (geaendert.length || uebersprungen.length || fehler.length) html += `<details class="pl-details" data-hilfe="${esc(key)}"${this._hilfeOffen.has(key) ? " open" : ""}><summary>${geaendert.length ? "✓ " : ""}In Paperless eingetragen: ${esc(zeile)}</summary><ul class="klein">${geaendert.map((g) => `<li${g.zurueck ? ' class="zurueck"' : ""}>${this._plDok(g.paperless_id, g.titel, g.link)} – ${esc(g.text || "")}${g.herkunft ? ` <span class="klein">(${esc(g.herkunft)})</span>` : ""}${g.zurueck ? " <i>(zurückgenommen)</i>" : ""}</li>`).join("")}${uebersprungen.map((u) => `<li class="grau">${this._plDok(u.paperless_id, u.titel)} – übersprungen: ${esc(u.grund || "")}</li>`).join("")}${fehler.map((f) => `<li class="rot">${f.paperless_id ? `${this._plDok(f.paperless_id)}: ` : ""}${esc(f.text || "")}</li>`).join("")}</ul></details>`;
+      const jeDok = x.paperless?.was !== "doppel"; // ab 1.34.0 steht das je Dokument in _plFakten
+      const ohne = fehler.filter((f) => !f.paperless_id);
+      if (jeDok && ohne.length) html += `<ul class="klein">${ohne.map((f) => `<li class="rot">${esc(f.text || "")}</li>`).join("")}</ul>`;
+      if (!jeDok && (geaendert.length || uebersprungen.length || fehler.length)) html += `<details class="pl-details" data-hilfe="${esc(key)}"${this._hilfeOffen.has(key) ? " open" : ""}><summary>${geaendert.length ? "✓ " : ""}In Paperless eingetragen: ${esc(zeile)}</summary><ul class="klein">${geaendert.map((g) => `<li${g.zurueck ? ' class="zurueck"' : ""}>${this._plDok(g.paperless_id, g.titel, g.link)} – ${esc(g.text || "")}${g.herkunft ? ` <span class="klein">(${esc(g.herkunft)})</span>` : ""}${g.zurueck ? " <i>(zurückgenommen)</i>" : ""}</li>`).join("")}${uebersprungen.map((u) => `<li class="grau">${this._plDok(u.paperless_id, u.titel)} – übersprungen: ${esc(u.grund || "")}</li>`).join("")}${fehler.map((f) => `<li class="rot">${f.paperless_id ? `${this._plDok(f.paperless_id)}: ` : ""}${esc(f.text || "")}</li>`).join("")}</ul></details>`;
       if ((pe.angelegt || []).length) html += `<div class="klein">Neu angelegt: ${pe.angelegt.map((n) => `„${esc(n)}“`).join(", ")}</div>`;
       if (pe.rueckgaengig) html += `<div class="klein">Rückgängig ${esc(PebsWeitergeben.zeitText(pe.rueckgaengig.zeit))}: ${pe.rueckgaengig.anzahl} zurückgesetzt${(pe.rueckgaengig.bleibt || []).length ? `, ${pe.rueckgaengig.bleibt.length} inzwischen von Hand geändert – so gelassen` : ""}.</div>`;
     }
@@ -4994,7 +5094,7 @@ class PebsStromWasserKarte extends HTMLElement {
     const zurueck = ganz && ((pe.geaendert || []).some((g) => !g.zurueck) || ((x.paperless_plan || {}).vorschlaege || []).some((v) => (v.geloescht || []).length && !v.wieder_da));
     const weg = arbeit || neu || (fertig ? !this._plOffen(x, b) : !this._plHatErledigtes(x, b));
     return `<div class="pl-auftrag${arbeit ? " laeuft" : ""}${x.hand ? " hand" : ""}" data-key="${esc(x.id)}">${fertig ? "" : `<div class="pl-kopf"><ha-icon icon="${x.hand ? "mdi:account-check-outline" : arbeit ? "mdi:robot-outline" : "mdi:robot-happy-outline"}"></ha-icon><div><div>${esc(this._plText(x, b))}</div><div class="klein">${ganz || arbeit ? esc(this._plStandText(x)) : "wartet auf dich – was daraus schon erledigt ist, steht unten unter „Erledigt“"}${neu ? " · <b>neu</b>" : ""}</div></div></div>`}
-        ${x.antwort && ganz ? `<div class="pl-antwort">${esc(x.antwort)}</div>` : ""}${x.status === "beantwortet" && ganz ? this._plErgebnis(x) : ""}${this._plVorschlagListe(x, b, !fertig)}
+        ${x.antwort && ganz ? `<div class="pl-antwort">${esc(x.antwort)}</div>` : ""}${x.status === "beantwortet" && ganz ? this._plFakten(x) + this._plErgebnis(x) : ""}${this._plVorschlagListe(x, b, !fertig)}
         ${lassen.length ? `<div class="pl-vorschlaege"><b>Claude meint, diese bleiben besser so:</b><ul class="klein">${lassen.map((s) => `<li>${this._plDok(s.paperless_id)}${s.grund ? ` – ${esc(s.grund)}` : ""}</li>`).join("")}</ul><div class="knoepfe klein"><button class="knopf flach" data-aktion="pl-so-lassen" data-befund="${esc(b.id)}" data-ids="${esc(lassen.map((s) => s.paperless_id).join(","))}"><ha-icon icon="mdi:check-all"></ha-icon><span>So lassen (${lassen.length})</span></button></div></div>` : ""}
         <div class="knoepfe klein">${zurueck ? `<button class="knopf flach" data-aktion="pl-auftrag" data-pl="rueckgaengig" data-auftrag="${esc(x.id)}" data-befund="${esc(b.id)}"><ha-icon icon="mdi:undo"></ha-icon><span>Rückgängig</span></button>` : ""}${weg ? `<button class="knopf flach" data-aktion="pl-weg" data-auftrag="${esc(x.id)}" data-pl="${PL_OFFEN.includes(x.status) ? "abbrechen" : "entfernen"}"><span>${PL_OFFEN.includes(x.status) ? "Abbrechen" : "Entfernen"}</span></button>` : ""}</div></div>`;
   }
