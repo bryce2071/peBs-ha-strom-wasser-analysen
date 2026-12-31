@@ -16,6 +16,7 @@
 ## Erklärungen in der Karte
 
 - Jede neue oder geänderte Funktion auch in den zugeklappten Erklärungen der Karte beschreiben – „Wichtig zu wissen“ (`_hilfeAllgemein`) und „So funktioniert's“ des betroffenen Reiters (`_hilfeTab`) – in allen drei Karten aus der Datei –, damit man sie später nachlesen kann. Beim Drucken sind sie ausgeblendet.
+- Seit 2.2.0 stehen alle Erklärungen nur noch hinter dem Fragezeichen über der Karte (siehe „Fragezeichen und Zahnrad“) – nicht wieder in den Reiter bauen.
 - Auf jeder beteiligten Seite: Nutzt eine Funktion eine andere peBs-Integration (z. B. Aufträge an den peBs Assistenten), auch dort in deren Karte erklären.
 - Baustein `_hilfe(key, titel, punkte, nachsatz)`: `<details class="pebs-hilfe" data-hilfe="…">`, leere Punkte fallen weg; Aufgeklapptes bleibt beim Neuzeichnen offen (`_hilfeOffen`). Eingebaut am 7.12.2026 (1.2.0).
 
@@ -494,3 +495,27 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
 - Neue Auswahllisten mit Namen (Personen, Kategorien, Konten, Gruppen …) immer mit `data-pebs-az` anlegen. Vorbild für
   Sortieren schon beim Erzeugen: peBs Geräteverwaltung (`az`, `azPaare`). Erklärt zugeklappt in der Hilfe der Karte
   („Auswahllisten von A bis Z“).
+
+## Fragezeichen und Zahnrad (ab 2.2.0, gemeinsamer Baustein `PebsLeiste`)
+
+- Regel des Nutzers für alle peBs-Karten (30.12.2026, Muster: peBs FRITZ!Box-Infos 1.14.0): Erklärungen stehen nur hinter
+  einem Fragezeichen, Einstellungen nur hinter einem Zahnrad – beide rechts außen in einer schmalen Zeile über der Karte.
+  Der Bereich geht direkt darunter auf: Erklärungen grün umrandet, Einstellungen blau (`#1976d2`), Kopf- und Fußzeile in
+  der Rahmenfarbe, beide schließen auf ganzer Breite; Abschnitte als Balken.
+- Bausteine `PebsKlappen` und `PebsLeiste` (unverändert aus peBs Familienaufgaben 1.25.0, Stand wie peBs-ha-youtube
+  1.26.5) stehen nach „Auswahllisten von A bis Z“. `PebsKlappen.anbinden(shadowRoot)` im Konstruktor – gilt für jedes
+  `<details>`; keine eigene `summary::after`-Gestaltung, kein eigener Pfeil in `_hilfe`.
+- Beide Karten (Haus, Erbe & Vorsorge): `_render()` ruft nach `shadowRoot.innerHTML = …` `_plZeichnen()`: `hilfe` =
+  [„Zum Reiter „…““ (Vorsorge: „Zu dieser Karte“), `_hilfeTab(tab)`], [„Allgemein“, `_hilfeAllgemein()`], `neu` =
+  `_render`. `pebsEinstellungenPlatz()` = `PebsLeiste.platz(this)`, `pebsVersion`. Beim Drucken ist `#pl` ausgeblendet.
+- Einstellungen (nur Haus-Karte, nur mit `daten.tarifcheck` ohne Fehler): `_tarifEinstHtml()` – das Formular
+  `data-form="tarifcheck"` (Smart Meter, „lohnt sich“ ab, Ladeleistung des Autos) stand bis 2.1.0 unten im Reiter
+  „Tarif-Check“. Es wird wie alle Formulare in `_verdrahten` gebunden (deshalb `_plZeichnen` davor und ohne `schonen` –
+  der Bereich wird bei jedem `_render` neu gesetzt, wie der Rest der Karte). Im Reiter steht dafür der Knopf
+  „Einstellungen öffnen“ (Aktion `einst-auf`). `einstHilfe` erklärt den Bereich. Neue Einstellungen der Karte dort
+  ergänzen; Erbe & Vorsorge hat keine eigenen.
+- Im Reiter geblieben: Formulare zum Eintragen von Daten (Zählerstand, Abrechnung, Tarif, Grundsteuer …) – das sind
+  keine Einstellungen.
+- Geprüft am 31.12.2026 im Test-Browser (echtes Chrome, erfundene Daten aus `tests/test_gesamt.py`): alle 10 Reiter mit
+  Erklärungen, Erbe & Vorsorge, Einstellungen öffnen, Speichern ruft `tarifcheck_einstellen`, Auf- und Zuklappen
+  übersteht das Neuzeichnen; im echten Home Assistant vom Nutzer noch nicht angesehen.
