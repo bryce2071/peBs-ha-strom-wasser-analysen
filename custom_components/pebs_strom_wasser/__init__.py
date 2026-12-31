@@ -30,6 +30,8 @@ from .const import (
     DIENST_VERBUND_EINTRAEGE,
     DIENST_VERBUND_STATUS,
     DIENST_EINTRAG_ERLEDIGT,
+    DIENST_ASSISTENT_OFFEN,
+    DIENST_ASSISTENT_ENTSCHEIDEN,
     VERBUND_STATUS,
     CHECKLISTE_STATUS,
     DIENST_ABRECHNUNG,
@@ -191,6 +193,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         return await _uebersicht(hass).async_eintrag_erledigt(d["ziel"], d["auftrag"], d["grund"], d["antwort"],
                                                               d["rueckgaengig"], d["ziele"])
 
+    async def _assistent_offen(call: ServiceCall) -> ServiceResponse:
+        return _uebersicht(hass).assistent_offen(bool(call.data.get("mit_verworfen")))
+
+    async def _assistent_entscheiden(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        return await _uebersicht(hass).async_assistent_entscheiden(d["gruppe"], d["id"], d["aktion"], d.get("werte"))
+
     async def _antwort(call: ServiceCall) -> ServiceResponse:
         return await _uebersicht(hass).async_beantworten(call.data["hinweis_id"], call.data["antwort"],
                                                         call.data.get("notiz"), spaeter=call.data.get("spaeter"))
@@ -252,6 +261,17 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         vol.Optional("rueckgaengig", default=False): cv.boolean,
         vol.Optional("ziele", default=list): vol.All(cv.ensure_list, vol.Length(max=20),
                                                      [vol.All(cv.string, vol.Length(max=160))]),
+    }, extra=vol.REMOVE_EXTRA), optional)
+    # ab 2.3.0: Hinweise und Vorsorge-Checkliste stehen im peBs Assistenten unter „Zu entscheiden“
+    anmelden(DIENST_ASSISTENT_OFFEN, _assistent_offen,
+             vol.Schema({vol.Optional("mit_verworfen", default=False): cv.boolean}, extra=vol.REMOVE_EXTRA),
+             SupportsResponse.ONLY)
+    anmelden(DIENST_ASSISTENT_ENTSCHEIDEN, _assistent_entscheiden, vol.Schema({
+        vol.Required("gruppe"): vol.All(cv.string, vol.Length(max=40)),
+        vol.Required("id"): vol.All(cv.string, vol.Length(max=160)),
+        vol.Required("aktion"): vol.All(cv.string, vol.Length(max=40)),
+        vol.Optional("werte"): vol.Any(None, dict),
+        vol.Optional("trotzdem", default=False): cv.boolean,
     }, extra=vol.REMOVE_EXTRA), optional)
     anmelden(DIENST_CHECKLISTE, _checkliste, SCHEMA_CHECKLISTE, optional)
     anmelden(DIENST_PROBELAUF, _probelauf, SCHEMA_PROBE, SupportsResponse.ONLY)

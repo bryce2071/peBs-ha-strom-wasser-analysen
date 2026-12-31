@@ -19,6 +19,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from . import assistent as assi
 from . import (ablageorte, auslesen, finanzguru, gesamt, hinweise, markt, quellen, tarifcheck, verbindung,
                verbund)
 from .const import (
@@ -962,6 +963,35 @@ class Uebersicht:
                 "bezuege": e["bezuege"]}, blocking=True)
         except Exception as err:  # noqa: BLE001 – die Zentrale ist Zusatz
             _LOGGER.debug("Zentrale nicht erreicht: %s", err)
+
+    def assistent_offen(self, mit_verworfen: bool = False) -> dict[str, Any]:
+        """Für „Zu entscheiden“ im peBs Assistenten (ab 2.3.0): Hinweise und Vorsorge-Checkliste als Gruppen."""
+        return {"ok": True, "name": NAME, "gruppen": assi.gruppen(self.ergebnis, self._heute(), mit_verworfen)}
+
+    async def async_assistent_entscheiden(self, gruppe: str, eid: str, aktion: str,
+                                          werte: dict[str, Any] | None) -> dict[str, Any]:
+        """Antwort aus „Zu entscheiden“ (ab 2.3.0) – dieselben Wege wie die Karte: ``async_beantworten`` für
+        Hinweise, ``async_checkliste`` für die Vorsorge. Antwort {ok, text} oder {ok: False, fehler}."""
+        try:
+            if gruppe == assi.GRUPPE_HINWEISE:
+                if not any(h.get("id") == eid for h in (self.ergebnis or {}).get("hinweise") or []):
+                    return {"ok": False, "fehler": "Diesen Hinweis gibt es nicht mehr."}
+                a = assi.hinweis_antwort(aktion, werte)
+                r = await self.async_beantworten(eid, a["antwort"], a["notiz"], spaeter=a["spaeter"])
+                if not r.get("ok"):
+                    return {"ok": False, "fehler": r.get("fehler") or "Nicht gespeichert."}
+                return {"ok": True, "text": r.get("text") or "Gespeichert."}
+            if gruppe == assi.GRUPPE_VORSORGE:
+                punkte = ((self.ergebnis or {}).get("vorsorge") or {}).get("punkte") or []
+                if not any(p.get("id") == eid for p in punkte):
+                    return {"ok": False, "fehler": "Diesen Punkt gibt es nicht mehr."}
+                a = assi.vorsorge_antwort(aktion, werte)
+                await self.async_checkliste(eid, a["status"], a["notiz"])
+                return {"ok": True, "text": {"erledigt": "Als erledigt markiert.", "nicht_relevant": "Als nicht relevant markiert.",
+                                             "zuruecksetzen": "Wieder offen."}[a["status"]]}
+        except ValueError as err:
+            return {"ok": False, "fehler": str(err)}
+        return {"ok": False, "fehler": f"Unbekannter Bereich „{gruppe}“."}
 
     async def async_checkliste(self, punkt: str, status: str, notiz: str | None) -> dict[str, Any]:
         liste = self.daten["eingaben"].setdefault("checkliste", {})

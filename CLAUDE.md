@@ -519,3 +519,21 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
 - Geprüft am 31.12.2026 im Test-Browser (echtes Chrome, erfundene Daten aus `tests/test_gesamt.py`): alle 10 Reiter mit
   Erklärungen, Erbe & Vorsorge, Einstellungen öffnen, Speichern ruft `tarifcheck_einstellen`, Auf- und Zuklappen
   übersteht das Neuzeichnen; im echten Home Assistant vom Nutzer noch nicht angesehen.
+
+## Entscheiden im peBs Assistenten (ab 2.3.0)
+
+- Wunsch des Nutzers (31.12.2026/1.1.2027): Alle Fragen und Entscheidungen stehen nur noch im Persönlichen
+  Assistenten (peBs Assistent ab 1.114.0, „Zu entscheiden“). Aus dieser Integration: die Hinweise („Das Wichtigste
+  jetzt“ und die Hinweise je Reiter) und die Vorsorge-Checkliste in „Erbe & Vorsorge“.
+- Logik: `assistent.py` (ohne Home Assistant, Test `tests/test_assistent.py`) – `gruppen()` baut die Gruppen
+  `hinweise` und `vorsorge`, `hinweis_antwort()`/`vorsorge_antwort()` übersetzen die Aktion. Dienste
+  `assistent_offen` und `assistent_entscheiden` (`__init__.py`, `Uebersicht.assistent_offen` /
+  `async_assistent_entscheiden`); gespeichert wird über dieselben Wege wie bisher (`async_beantworten`,
+  `async_checkliste`) – Verbund, Sensoren und „Rückgängig“ bleiben damit gleich.
+- Karte: `_imBerater()` (Assistent da und Dienst vorhanden) → `_hinweis` zeichnet nur noch Kopf, Zahlen, Stand und
+  den Knopf „Im Berater entscheiden“ (`_beraterKnopf`, `_zumBerater` mit `eintrag: <Kennung>` = Sprung direkt zum
+  Eintrag); die Vorsorge-Punkte ebenso. Ohne Assistent bleibt die alte Bedienung (Kreis, Auswahl, Notiz).
+- Aktionen eines Hinweises im Assistenten: Erledigt, Nichts zu tun, „Anders beantworten …“ (Formular: Zustand, Tag
+  für „später“, Notiz); abgeschlossene stehen dort unter den verworfenen mit „Wieder öffnen“.
+- In der Karte erklärt unter „Wichtig zu wissen“. Für andere peBs-Integrationen mit `hinweise.py` den Teil
+  `hinweis_eintrag`/`hinweis_antwort` von hier nehmen.

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_strom_wasser"
 NAME = "peBs Strom & Wasser"
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 REPO = "https://github.com/bryce2071/peBs-ha-strom-wasser-analysen"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -135,6 +135,8 @@ DIENST_VERBUND_EINTRAEGE = "verbund_eintraege"  # Hinweise mit Stand, Bezügen u
 DIENST_VERBUND_KORREKTUR = "verbund_korrektur"  # ab 1.24.0: Dokument zurücknehmen und wieder zählen
 DIENST_VERBUND_DOKUMENTE = "verbund_dokumente"  # ab 1.23.0: Bereiche, in denen ein Dokument steht (nur Antwort)
 DIENST_VERBUND_STATUS = "verbund_status"  # Stand aus der Zentrale
+DIENST_ASSISTENT_OFFEN = "assistent_offen"  # ab 2.3.0: Hinweise und Vorsorge für „Zu entscheiden“ im peBs Assistenten
+DIENST_ASSISTENT_ENTSCHEIDEN = "assistent_entscheiden"  # ab 2.3.0: Antwort von dort
 DIENST_EINTRAG_ERLEDIGT = "eintrag_erledigt"  # ab 1.27.0: Claude hakt einen Hinweis ab (ruft der Assistent auf)
 VERBUND_STATUS = ("offen", "erledigt", "ignoriert", "spaeter")
 VERBUND_EREIGNIS = "pebs_verbund_geaendert"
