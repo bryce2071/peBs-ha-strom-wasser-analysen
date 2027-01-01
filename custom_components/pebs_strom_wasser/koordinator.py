@@ -20,6 +20,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import assistent as assi
+from . import lernen as ln
 from . import (ablageorte, auslesen, finanzguru, gesamt, hinweise, markt, quellen, tarifcheck, verbindung,
                verbund)
 from .const import (
@@ -87,6 +88,7 @@ LEER: dict[str, Any] = {
     "eingaben": {"tarife": [], "zaehler": [], "abrechnungen": [], "grundsteuer": [], "checkliste": {},
                  "dokumente_aus": []},
     "antworten": {},
+    "lernen": {"wissen": [], "eigene": {}},  # was aus deinen Antworten gelernt wurde (lernen.py)
     "spot": {},  # Stunde (UTC, Sekunden, als Text) → €/MWh
     "spot_abruf": None,
     "hinweis_historie": {},
@@ -130,6 +132,8 @@ class Uebersicht:
                                        "meldungen": [], "quellen": {}}
         self._sperre = asyncio.Lock()
         self._abmelden: list[Any] = []
+        self.lernen = ln.Lernen(hass, DOMAIN, NAME, lambda: self.daten, lambda hid, wert: self.async_beantworten(hid, wert, None),
+                                lambda: self.async_speichern(), stufen={"schwere": {"mittel": "info"}})
         self._nachholen_ab: Any = None  # Abruf nach einem Verbindungsabbruch (verbindung.py)
         self._nachgeholt = 0
 
@@ -167,6 +171,7 @@ class Uebersicht:
             await self.async_speichern()
 
     async def async_start(self) -> None:
+        self._abmelden.append(self.lernen.start())
         # erste Auswertung im Hintergrund: die Einrichtung wartet nicht auf die Langzeitstatistik
         self.entry.async_create_background_task(self.hass, self.async_aktualisieren("Start", holen=False),
                                                 f"{DOMAIN}_start")
@@ -242,6 +247,7 @@ class Uebersicht:
             self._historie(ergebnis)
             self._tarif_bericht(ergebnis)
             self.ergebnis = ergebnis
+            self.lernen.anwenden(ergebnis.get("hinweise") or [])
             await self._preis_sync(ergebnis, meldungen)
             self.status.update({"zustand": "ok", "letzter_lauf": dt_util.now().isoformat(timespec="seconds"),
                                 "grund": grund, "meldungen": meldungen})
@@ -790,6 +796,7 @@ class Uebersicht:
         await self.async_aktualisieren(f"{art} gespeichert", holen=False)
         return {"id": eid}
 
+    @ln.lernend
     async def async_beantworten(self, hid: str, antwort: str, notiz: str | None,
                                 verbund_von: dict[str, Any] | None = None, spaeter: str | None = None) -> dict[str, Any]:
         """Antwort auf einen Hinweis (ab 1.26.0 mit den Zuständen von „Zu tun“ im peBs Assistenten, ``hinweise``):
@@ -966,12 +973,15 @@ class Uebersicht:
 
     def assistent_offen(self, mit_verworfen: bool = False) -> dict[str, Any]:
         """Für „Zu entscheiden“ im peBs Assistenten (ab 2.3.0): Hinweise und Vorsorge-Checkliste als Gruppen."""
-        return {"ok": True, "name": NAME, "gruppen": assi.gruppen(self.ergebnis, self._heute(), mit_verworfen)}
+        return {"ok": True, "name": NAME, "gruppen": self.lernen.gruppen(
+            assi.gruppen(self.ergebnis, self._heute(), mit_verworfen), (self.ergebnis or {}).get("hinweise"))}
 
     async def async_assistent_entscheiden(self, gruppe: str, eid: str, aktion: str,
                                           werte: dict[str, Any] | None) -> dict[str, Any]:
         """Antwort aus „Zu entscheiden“ (ab 2.3.0) – dieselben Wege wie die Karte: ``async_beantworten`` für
         Hinweise, ``async_checkliste`` für die Vorsorge. Antwort {ok, text} oder {ok: False, fehler}."""
+        if gruppe == ln.GRUPPE:  # „Was bedeutet deine Antwort …?“ (lernen.py)
+            return await self.lernen.entscheiden(eid, aktion)
         try:
             if gruppe == assi.GRUPPE_HINWEISE:
                 if not any(h.get("id") == eid for h in (self.ergebnis or {}).get("hinweise") or []):
