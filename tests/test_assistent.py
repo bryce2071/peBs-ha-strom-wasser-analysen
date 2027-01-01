@@ -72,3 +72,16 @@ def test_antworten_aus_dem_assistenten():
     assert assi.vorsorge_antwort("notiz", {"notiz": "Ordner 3"}) == {"status": "erledigt", "notiz": "Ordner 3"}
     with pytest.raises(ValueError):
         assi.vorsorge_antwort("notiz", {"notiz": " "})
+
+
+def test_jedes_vorsorge_thema_nur_einmal():
+    erg = _ergebnis()
+    erg["hinweise"].append({"id": "vorsorge_testament", "bereich": "vorsorge", "titel": "Testament: nicht gefunden",
+                            "schwere": "hoch", "text": "…", "offen": True})
+    erg["hinweise"].append({"id": "vorsorge_erbfall", "bereich": "vorsorge", "titel": "Unterlagen zu einem Erbfall",
+                            "schwere": "info", "text": "…", "offen": True})
+    assert assi.vorsorge_doppelt(erg) == {"vorsorge_testament": "testament"}
+    g = {x["key"]: x for x in assi.gruppen(erg, HEUTE, True)}
+    ids = [e["id"] for e in g["hinweise"]["eintraege"]]
+    assert "vorsorge_testament" not in ids and "vorsorge_erbfall" in ids
+    assert [e["id"] for e in g["vorsorge"]["eintraege"]] == ["testament"]

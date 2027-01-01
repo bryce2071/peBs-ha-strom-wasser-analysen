@@ -537,3 +537,7 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
   für „später“, Notiz); abgeschlossene stehen dort unter den verworfenen mit „Wieder öffnen“.
 - In der Karte erklärt unter „Wichtig zu wissen“. Für andere peBs-Integrationen mit `hinweise.py` den Teil
   `hinweis_eintrag`/`hinweis_antwort` von hier nehmen.
+- Ab 2.3.1 – jedes Thema nur einmal (Regel des Nutzers vom 1.1.2027, „klar, immer“): `assistent.vorsorge_doppelt`
+  nimmt Hinweise `vorsorge_<Punkt>` aus der Gruppe `hinweise`, solange der Punkt in der Checkliste offen ist; die
+  Karte springt von so einem Hinweis zum Punkt (Gruppe `vorsorge`). Gilt für alle peBs-Karten: Was an zwei Stellen
+  dasselbe meint, steht im Assistenten einmal, und eine Antwort erledigt beides.

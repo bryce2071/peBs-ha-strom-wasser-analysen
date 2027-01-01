@@ -154,13 +154,24 @@ def vorsorge_antwort(aktion: str, werte: dict[str, Any] | None) -> dict[str, Any
     raise ValueError(f"Unbekannte Aktion „{aktion}“.")
 
 
+def vorsorge_doppelt(ergebnis: dict[str, Any] | None) -> dict[str, str]:
+    """Jedes Thema nur einmal (ab 2.3.1, Wunsch des Nutzers vom 1.1.2027): Zu einem offenen Punkt der Checkliste
+    gibt es oft auch den Hinweis „… nicht gefunden“ (Kennung ``vorsorge_`` + Punkt). Solche Hinweise stehen nicht
+    eigens unter den Hinweisen – die Antwort am Punkt erledigt beide, denn der Hinweis entsteht nur, solange der
+    Punkt offen ist. Antwort {Hinweis-Kennung: Punkt-Kennung}."""
+    offen = {str(p["id"]) for p in ((ergebnis or {}).get("vorsorge") or {}).get("punkte") or []
+             if p.get("id") and str(p.get("status") or "offen") == "offen"}
+    return {f"vorsorge_{pid}": pid for pid in offen}
+
+
 def gruppen(ergebnis: dict[str, Any] | None, heute: str, mit_verworfen: bool = False) -> list[dict[str, Any]]:
     """Gruppen für ``assistent_offen``: Hinweise rund ums Haus und die Vorsorge-Checkliste."""
     ergebnis = ergebnis or {}
+    doppelt = vorsorge_doppelt(ergebnis)
     offen_h: list[dict[str, Any]] = []
     zu_h: list[dict[str, Any]] = []
     for h in ergebnis.get("hinweise") or []:
-        if not h.get("id"):
+        if not h.get("id") or h["id"] in doppelt:
             continue
         e, offen = hinweis_eintrag(h, heute)
         (offen_h if offen else zu_h).append(e)
@@ -180,6 +191,7 @@ def gruppen(ergebnis: dict[str, Any] | None, heute: str, mit_verworfen: bool = F
         {"key": GRUPPE_VORSORGE, "titel": "Erbe & Vorsorge: Checkliste", "icon": "mdi:shield-home-outline",
          "text": "Punkte der Vorsorge-Checkliste, zu denen kein Dokument gefunden wurde.\n"
                  "Liegt etwas im Ordner statt digital: „Mit Notiz erledigen …“ und eintragen, wo es liegt.\n"
+                 "Jedes Thema steht nur einmal da: Der Hinweis „… nicht gefunden“ dazu ist mit der Antwort erledigt.\n"
                  "„Nicht relevant“ nimmt einen Punkt aus der Zählung.",
          "leer": "Alles beantwortet.", "eintraege": offen_v, "verworfen": zu_v if mit_verworfen else []},
     ]

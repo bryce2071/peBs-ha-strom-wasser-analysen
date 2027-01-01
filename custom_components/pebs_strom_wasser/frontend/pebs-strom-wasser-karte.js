@@ -5,7 +5,7 @@
  * Beide holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "2.3.0";
+const VERSION = "2.3.1";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
@@ -3282,7 +3282,7 @@ class PebsStromWasserKarte extends HTMLElement {
     const quelleDaten = "Die Daten kommen aus der Integration peBs Strom &amp; Wasser, die auch die Karte „Strom, Wasser &amp; Haus“ füllt – „Aktualisieren“ holt dort alles neu, für alle Karten.";
     if (this._karte === "vorsorge") {
       return this._hilfe("allgemein", "Wichtig zu wissen", [
-"<b>Entscheiden im Persönlichen Assistenten (neu in 2.3):</b> Hinweise („Das Wichtigste jetzt“ und die Hinweise in den Reitern) und die offenen Punkte der Vorsorge-Checkliste beantwortest du nicht mehr hier, sondern im peBs Assistenten unter „Zu tun“ › „Zu entscheiden“ („Strom &amp; Wasser: Hinweise“ und „Erbe &amp; Vorsorge: Checkliste“). Hier steht je Eintrag nur noch eine Zeile mit <b>Im Berater entscheiden</b> – der Tipp springt direkt zu genau diesem Eintrag, dort stehen der ganze Text, die Quellen und die Antworten (Erledigt, Nichts zu tun, Anders beantworten … mit zu prüfen, zu klären, wartet auf Antwort, später, nein – mache ich nicht, ignoriert). Was du dort abhakst, verschwindet auch hier; „Zurück zu …“ führt wieder hierher. Die orangen Zahlen zählen wie bisher. Ohne den Assistenten (oder mit einer Fassung vor 1.114) bleibt alles wie bisher in dieser Karte.",
+"<b>Entscheiden im Persönlichen Assistenten (neu in 2.3):</b> Hinweise („Das Wichtigste jetzt“ und die Hinweise in den Reitern) und die offenen Punkte der Vorsorge-Checkliste beantwortest du nicht mehr hier, sondern im peBs Assistenten unter „Zu tun“ › „Zu entscheiden“ („Strom &amp; Wasser: Hinweise“ und „Erbe &amp; Vorsorge: Checkliste“). Hier steht je Eintrag nur noch eine Zeile mit <b>Im Berater entscheiden</b> – der Tipp springt direkt zu genau diesem Eintrag, dort stehen der ganze Text, die Quellen und die Antworten (Erledigt, Nichts zu tun, Anders beantworten … mit zu prüfen, zu klären, wartet auf Antwort, später, nein – mache ich nicht, ignoriert). Was du dort abhakst, verschwindet auch hier; „Zurück zu …“ führt wieder hierher. Die orangen Zahlen zählen wie bisher. <b>Jedes Thema nur einmal (neu in 2.3.1):</b> Gibt es zu einem offenen Punkt der Vorsorge-Checkliste auch den Hinweis „… nicht gefunden“, steht im Berater nur der Punkt – deine Antwort dort erledigt beide. Ohne den Assistenten (oder mit einer Fassung vor 1.114) bleibt alles wie bisher in dieser Karte.",
         "<b>Im peBs Assistenten korrigieren</b> (neu in 1.24): Dort steht unter jedem Dokument „Verarbeitet und weitergeleitet an“. „Gehört nicht zu Strom &amp; Wasser“ lässt ein Dokument hier nicht mehr zählen. Rückgängig geht an derselben Stelle.",
         "<b>Nach einem Neustart (neu in 1.21.2):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
         "<b>Verbindung getrennt (neu in 1.28.2):</b> Bricht die Verbindung zur NAS oder zu Paperless ab, wird es gleich noch zweimal versucht. Klappt es auch dann nicht, holt die Integration zehn Minuten später von selbst alles noch einmal, höchstens dreimal.",
@@ -3296,7 +3296,7 @@ class PebsStromWasserKarte extends HTMLElement {
       ]);
     }
     return this._hilfe("allgemein", "Wichtig zu wissen", [
-"<b>Entscheiden im Persönlichen Assistenten (neu in 2.3):</b> Hinweise („Das Wichtigste jetzt“ und die Hinweise in den Reitern) und die offenen Punkte der Vorsorge-Checkliste beantwortest du nicht mehr hier, sondern im peBs Assistenten unter „Zu tun“ › „Zu entscheiden“ („Strom &amp; Wasser: Hinweise“ und „Erbe &amp; Vorsorge: Checkliste“). Hier steht je Eintrag nur noch eine Zeile mit <b>Im Berater entscheiden</b> – der Tipp springt direkt zu genau diesem Eintrag, dort stehen der ganze Text, die Quellen und die Antworten (Erledigt, Nichts zu tun, Anders beantworten … mit zu prüfen, zu klären, wartet auf Antwort, später, nein – mache ich nicht, ignoriert). Was du dort abhakst, verschwindet auch hier; „Zurück zu …“ führt wieder hierher. Die orangen Zahlen zählen wie bisher. Ohne den Assistenten (oder mit einer Fassung vor 1.114) bleibt alles wie bisher in dieser Karte.",
+"<b>Entscheiden im Persönlichen Assistenten (neu in 2.3):</b> Hinweise („Das Wichtigste jetzt“ und die Hinweise in den Reitern) und die offenen Punkte der Vorsorge-Checkliste beantwortest du nicht mehr hier, sondern im peBs Assistenten unter „Zu tun“ › „Zu entscheiden“ („Strom &amp; Wasser: Hinweise“ und „Erbe &amp; Vorsorge: Checkliste“). Hier steht je Eintrag nur noch eine Zeile mit <b>Im Berater entscheiden</b> – der Tipp springt direkt zu genau diesem Eintrag, dort stehen der ganze Text, die Quellen und die Antworten (Erledigt, Nichts zu tun, Anders beantworten … mit zu prüfen, zu klären, wartet auf Antwort, später, nein – mache ich nicht, ignoriert). Was du dort abhakst, verschwindet auch hier; „Zurück zu …“ führt wieder hierher. Die orangen Zahlen zählen wie bisher. <b>Jedes Thema nur einmal (neu in 2.3.1):</b> Gibt es zu einem offenen Punkt der Vorsorge-Checkliste auch den Hinweis „… nicht gefunden“, steht im Berater nur der Punkt – deine Antwort dort erledigt beide. Ohne den Assistenten (oder mit einer Fassung vor 1.114) bleibt alles wie bisher in dieser Karte.",
       "<b>Im peBs Assistenten korrigieren</b> (neu in 1.24): Dort steht unter jedem Dokument „Verarbeitet und weitergeleitet an“. „Gehört nicht zu Strom &amp; Wasser“ lässt ein Dokument hier nicht mehr zählen. Rückgängig geht an derselben Stelle.",
       "<b>Im peBs Assistenten sichtbar (neu in 1.23):</b> Klappst du dort ein Dokument auf, steht unter „Verarbeitet und weitergeleitet an“, in welchem Bereich es hier zählt – z. B. Strom · Rechnung, Wasser &amp; Abwasser oder Abgaben · Grundsteuer, bei Testament und Vollmachten Erbe &amp; Vorsorge. „Öffnen“ springt in den Reiter.",
       "<b>Nach einem Neustart (neu in 1.21.2):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
@@ -3695,11 +3695,13 @@ class PebsStromWasserKarte extends HTMLElement {
   _hinweis(h, kompakt = false) {
     const { s: hs, st, zu } = this._hStand(h);
     if (this._imBerater()) { // ab 2.3.0: nur noch die Zeile – entschieden wird im Berater
+      // ab 2.3.1: Hinweis „… nicht gefunden“ zu einem offenen Punkt der Vorsorge-Checkliste – im Berater nur einmal (am Punkt)
+      const vp = String(h.id).startsWith("vorsorge_") ? (this._d?.vorsorge?.punkte || []).find((p) => `vorsorge_${p.id}` === h.id && p.status === "offen") : null;
       const marke = st === "spaeter" ? `kommt ${tagText(hs.spaeter)} wieder` : st !== "offen" ? STATUS_NAME[st] || st : "";
       return `<div class="befund im-berater ${zu ? "erledigt" : ""} ${st === "spaeter" ? "zurueck" : ""}" data-hinweis-id="${esc(h.id)}" data-anker="hinweis:${esc(h.id)}">
       <div class="b-kopf">${this._schwere(h.schwere)}<ha-icon class="bereich" icon="${BEREICH_ICON[h.bereich] || "mdi:circle-small"}"></ha-icon><b>${esc(h.titel)}</b>${this._cz(`hinweis:${h.id}`)}</div>
       <div class="b-zahlen">${h.ersparnis ? `<span class="spar">bis ${eur0(h.ersparnis)}/Jahr</span>` : ""}${h.betrag ? `<span class="spar">${eur0(h.betrag)}</span>` : ""}${h.frist ? `<span class="frist">Frist ${datum(h.frist)}${tageBis(h.frist) >= 0 ? ` (in ${tageBis(h.frist)} Tagen)` : " (vorbei)"}</span>` : ""}${h.erstmals ? `<span class="seit">seit ${datum(h.erstmals)}</span>` : ""}${marke ? `<span class="chip ${st === "erledigt" ? "gut" : ""}">${esc(marke)}</span>` : ""}</div>
-      ${this._beraterKnopf("hinweise", h.id, !zu && st !== "spaeter")}</div>`;
+      ${vp ? this._beraterKnopf("vorsorge", vp.id, true) : this._beraterKnopf("hinweise", h.id, !zu && st !== "spaeter")}</div>`;
     }
     const ohneTun = zu ? STATUS_OHNE_TUN[st] || "" : "";
     const antwortText = kompakt ? "" : this._antwortText(h);
