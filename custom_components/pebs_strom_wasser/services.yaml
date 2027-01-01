@@ -244,7 +244,7 @@ hinweis_beantworten:
       required: true
       selector:
         select:
-          options: [offen, zu_pruefen, zu_klaeren, wartet, spaeter, erledigt, hat_sich_erledigt, abgelehnt, ignoriert, notiz]
+          options: [offen, zu_pruefen, zu_klaeren, wartet, spaeter, erledigt, hat_sich_erledigt, abgelehnt, ignoriert, falsch, notiz]
     notiz:
       selector:
         text:

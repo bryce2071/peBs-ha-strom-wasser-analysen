@@ -36,7 +36,7 @@ def test_gruppen_offen_und_abgeschlossen():
     assert e["datum"] == "2026-12-06" and "bis 171 €/Jahr" in e["unter"] and "Strom" in e["unter"]
     assert "Text eins." in e["hinweis"] and "Musterquelle (https://example.org/a)" in e["hinweis"]
     assert [a["key"] for a in e["aktionen"]] == ["erledigt", "hat_sich_erledigt", "anders"]
-    assert [f["key"] for f in e["felder"]] == ["zustand", "wieder_am", "notiz"]
+    assert [f["key"] for f in e["felder"]] == ["zustand", "wieder_am", "notiz", "eigene_antwort"]
     v = g["vorsorge"]
     assert [e["id"] for e in v["eintraege"]] == ["testament"]  # gefunden ist keine Entscheidung
     assert [e["id"] for e in v["verworfen"]] == ["nachlass"] and v["verworfen"][0]["aktionen"][0]["key"] == "offen"

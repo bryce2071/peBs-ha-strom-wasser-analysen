@@ -85,7 +85,7 @@ SCHEMA_GRUNDSTEUER = vol.Schema({
     vol.Optional("bodenrichtwert"): _ZAHL, vol.Optional("hebesatz"): _ZAHL, vol.Optional("messbetrag"): _ZAHL,
     vol.Optional("grundsteuerwert"): _ZAHL, vol.Optional("anteil"): _ZAHL, vol.Optional("notiz"): _TEXT,
 })
-SCHEMA_ANTWORT = vol.Schema({vol.Required("hinweis_id"): cv.string, vol.Required("antwort"): vol.In(ANTWORTEN),
+SCHEMA_ANTWORT = vol.Schema({vol.Required("hinweis_id"): cv.string, vol.Required("antwort"): vol.Any(vol.In(ANTWORTEN), vol.Match(r"^eigen:\S.{0,79}$")),
                              vol.Optional("notiz"): cv.string, vol.Optional("spaeter"): cv.string})
 SCHEMA_CHECKLISTE = vol.Schema({vol.Required("punkt"): cv.string, vol.Required("status"): vol.In(CHECKLISTE_STATUS),
                                 vol.Optional("notiz"): cv.string})
