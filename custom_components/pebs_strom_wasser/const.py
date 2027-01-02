@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_strom_wasser"
 NAME = "peBs Strom & Wasser"
-VERSION = "2.6.0"
+VERSION = "2.7.0"
 REPO = "https://github.com/bryce2071/peBs-ha-strom-wasser-analysen"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -47,6 +47,7 @@ CONF_NIEDERSCHLAG = "niederschlag_m2_jahr"
 CONF_PAPERLESS = "paperless_eintrag"
 CONF_PAPERLESS_SUCHE = "paperless_suche"
 CONF_WEBDAV = "webdav_eintrag"
+DATEI_URL = "/api/pebs_strom_wasser/datei"  # ab 2.7.0: Dokumente aus Synology Drive im peBs Assistenten ansehen
 CONF_DRIVE_ORDNER = "drive_ordner"
 CONF_IMAP = "imap_eintrag"
 CONF_INTERVALL = "intervall_stunden"

@@ -11,9 +11,11 @@ der Teil ``hinweis_eintrag`` / ``hinweis_antwort`` unverändert übernehmen.
 
 from __future__ import annotations
 
+import base64
 from typing import Any
 
 from . import hinweise as hinw
+from .const import DATEI_URL
 
 GRUPPE_HINWEISE = "hinweise"
 GRUPPE_VORSORGE = "vorsorge"
@@ -44,15 +46,107 @@ def _datum(iso: Any) -> str:
     return f"{s[8:10]}.{s[5:7]}.{s[0:4]}" if len(s) == 10 else ""
 
 
+# ---------------------------------------------------------------- Belege zu jeder Frage (ab 2.7.0)
+
+HOCHLADEN = {"key": "hochladen", "name": "Dokument hochladen", "icon": "mdi:upload", "art": "hochladen"}
+# Welche Dokumente gehören zu einem Hinweis? Bereich → Arten der gelesenen Dokumente
+ARTEN = {"strom": ("strom", "vertrag", "paragraph14a", "zaehler"), "tarif": ("strom", "vertrag"),
+         "energie": ("einspeisung", "strom", "zaehler"), "wasser": ("wasser",), "abgaben": ("grundsteuer", "abfall")}
+
+
+def datei_felder(d: dict[str, Any]) -> dict[str, Any]:
+    """Womit der Assistent das Dokument im Eintrag zeigt: Paperless-Kennung oder Datei aus Synology Drive."""
+    if d.get("quelle") == "paperless" and str(d.get("id") or "").isdigit():
+        return {"paperless_id": int(d["id"])}
+    if d.get("quelle") == "drive" and d.get("id"):
+        k = base64.urlsafe_b64encode(f"drive:{d['id']}".encode()).decode("ascii").rstrip("=")
+        return {"datei": f"{DATEI_URL}/{k}"}
+    return {}
+
+
+def dokumente_zu(h: dict[str, Any], ergebnis: dict[str, Any]) -> list[dict[str, Any]]:
+    """Dokumente hinter einem Hinweis, neueste zuerst: beim Strom die des Lieferanten, sonst die des Bereichs."""
+    if h.get("id") == "vorsorge_erbfall":
+        docs = (ergebnis.get("vorsorge") or {}).get("erbfall_dokumente") or []
+    else:
+        arten = ARTEN.get(str(h.get("bereich")), ())
+        docs = [d for d in ergebnis.get("dokumente") or [] if set(d.get("arten") or []) & set(arten)]
+        lieferanten = {str(d.get("lieferant")) for d in docs if d.get("lieferant")
+                       and str(d["lieferant"]).lower().replace(" ", "_") in str(h.get("id")).lower()}
+        if lieferanten:
+            docs = [d for d in docs if str(d.get("lieferant")) in lieferanten]
+    return sorted((d for d in docs if datei_felder(d)), key=lambda d: str(d.get("datum") or ""), reverse=True)[:8]
+
+
+def konto_abfrage(h: dict[str, Any], ergebnis: dict[str, Any]) -> dict[str, Any] | None:
+    """Was lässt sich im Konto selbst nachsehen? Bonus und Guthaben: Eingänge, Abschlag: Abbuchungen des Lieferanten."""
+    hid = str(h.get("id") or "")
+    akt = (ergebnis.get("strom") or {}).get("aktuell") or {}
+    if not akt.get("lieferant") or not hid.startswith("strom_"):
+        return None
+    suche = str(akt["lieferant"]).split()[0]
+    if hid.startswith("strom_bonus") and akt.get("bonus_datum"):
+        return {"suche": suche, "richtung": "ein", "von": f"{str(akt['bonus_datum'])[:7]}-01"}
+    if hid.startswith("strom_abschlag"):
+        return {"suche": suche, "richtung": "aus"}
+    return None
+
+
+def vertrag_tabelle(ergebnis: dict[str, Any]) -> list[dict[str, Any]]:
+    st = ergebnis.get("strom") or {}
+    v, p = st.get("aktuell") or {}, st.get("prognose") or {}
+    paare = (("Lieferant", v.get("lieferant"), ""), ("Lieferende", _datum(v.get("bis")), ""), ("Lieferbeginn", _datum(v.get("von")), ""),
+             ("Arbeitspreis", v.get("ap_ct_brutto"), "ct/kWh"), ("Grundpreis im Monat", v.get("gp_monat_brutto"), "€"),
+             ("Abschlag im Monat", v.get("abschlag_aktuell"), "€"), ("Bonus", v.get("bonus_eur"), "€"),
+             ("Bonus fällig", _datum(v.get("bonus_datum")), ""), ("Verbrauch im Jahr (Prognose)", p.get("kwh_jahr"), "kWh"),
+             ("Kosten im Jahr (Prognose)", p.get("kosten_jahr"), "€"))
+    return [{"name": n, "wert": w, **({"einheit": e} if e else {})} for n, w, e in paare
+            if w not in (None, "") and not isinstance(w, (dict, list))]
+
+
+def quellen_liste(quellen: Any) -> list[dict[str, str]]:
+    return [{"titel": str(q.get("titel") or q["url"]), "url": str(q["url"])} for q in quellen or []
+            if isinstance(q, dict) and q.get("url")]
+
+
+def belege(h: dict[str, Any], ergebnis: dict[str, Any], buchungen: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    docs = dokumente_zu(h, ergebnis)
+    zeilen = [{"id": f"dok:{i}", "datum": str(d.get("datum") or "")[:10], "titel": str(d.get("titel") or "Dokument"),
+               "text": str(d.get("lieferant") or ""), **datei_felder(d)} for i, d in enumerate(docs)]
+    for b in buchungen or []:
+        zeilen.append({"id": f"b:{b.get('id')}", "datum": str(b.get("datum") or "")[:10],
+                       "titel": str(b.get("gegenpartei") or "Buchung"), "text": str(b.get("zweck") or ""),
+                       "betrag": b.get("betrag"), "angaben": [["Konto", str(b.get("konto") or "")]]})
+    aus: dict[str, Any] = {}
+    if len(zeilen) == 1 and docs:
+        aus.update(datei_felder(docs[0]))
+    elif zeilen:
+        aus["details"] = zeilen
+        aus["details_titel"] = " und ".join(x for x in (
+            f"{len(docs)} Dokument{'e' if len(docs) != 1 else ''}" if docs else "",
+            f"{len(buchungen)} Buchung{'en' if len(buchungen) != 1 else ''} auf dem Konto" if buchungen else "") if x)
+    if h.get("bereich") in ("strom", "tarif") and (tab := vertrag_tabelle(ergebnis)):
+        aus.update(tabelle=tab, tabelle_titel="Aktueller Stromvertrag")
+    if q := quellen_liste(h.get("quellen")):
+        aus["quellen"] = q
+    if buchungen is not None and konto_abfrage(h, ergebnis) and str(h.get("id")).startswith("strom_bonus"):
+        aus["_nachgesehen"] = (f"Im Konto nachgesehen: {len(buchungen)} Eingang vom Lieferanten, steht unten."
+                               if len(buchungen) == 1 else
+                               f"Im Konto nachgesehen: {len(buchungen)} Eingänge vom Lieferanten, stehen unten."
+                               if buchungen else "Im Konto nachgesehen: bisher kein Eingang vom Lieferanten.")
+    return aus
+
+
 def _quellen(quellen: Any) -> str:
     teile = []
     for q in quellen or []:
         if isinstance(q, dict):
             titel, url = str(q.get("titel") or "").strip(), str(q.get("url") or "").strip()
             if titel or url:
-                teile.append(f"{titel} ({url})" if titel and url else titel or url)
+                teile.append("" if url else titel)  # mit Adresse: anklickbar im Feld „quellen“
         elif q:
             teile.append(str(q))
+    teile = [t for t in teile if t]
     return "Quellen: " + " · ".join(teile) if teile else ""
 
 
@@ -138,7 +232,10 @@ def vorsorge_eintrag(p: dict[str, Any], heute: str) -> tuple[dict[str, Any], boo
             {"key": "erledigt", "name": "Erledigt", "icon": "mdi:check", "haupt": True},
             {"key": "nicht_relevant", "name": "Nicht relevant", "icon": "mdi:cancel"},
             {"key": "notiz", "name": "Mit Notiz erledigen …", "icon": "mdi:note-edit-outline", "formular": True},
+            dict(HOCHLADEN),
         ]
+        if q := quellen_liste(p.get("quellen")):
+            e["quellen"] = q
         e["felder"] = [{"key": "notiz", "name": "Notiz (z. B. wo es liegt)", "typ": "text", "pflicht": True,
                         "wert": str(p.get("notiz") or "")}]
     else:
@@ -171,7 +268,8 @@ def vorsorge_doppelt(ergebnis: dict[str, Any] | None) -> dict[str, str]:
     return {f"vorsorge_{pid}": pid for pid in offen}
 
 
-def gruppen(ergebnis: dict[str, Any] | None, heute: str, mit_verworfen: bool = False) -> list[dict[str, Any]]:
+def gruppen(ergebnis: dict[str, Any] | None, heute: str, mit_verworfen: bool = False,
+            buchungen: dict[str, list[dict[str, Any]]] | None = None) -> list[dict[str, Any]]:
     """Gruppen für ``assistent_offen``: Hinweise rund ums Haus und die Vorsorge-Checkliste."""
     ergebnis = ergebnis or {}
     doppelt = vorsorge_doppelt(ergebnis)
@@ -181,6 +279,13 @@ def gruppen(ergebnis: dict[str, Any] | None, heute: str, mit_verworfen: bool = F
         if not h.get("id") or h["id"] in doppelt:
             continue
         e, offen = hinweis_eintrag(h, heute)
+        if offen:  # ab 2.7.0: Dokumente, Vertragsdaten, Buchungen und Quellen stehen in der Frage
+            b = belege(h, ergebnis, (buchungen or {}).get(str(h["id"])))
+            if text := b.pop("_nachgesehen", ""):
+                e["hinweis"] = f"{text}\n{e['hinweis']}"
+            e.update(b)
+            if str(h["id"]) == "abgaben_bescheide" or str(h["id"]).startswith("wasser_luecken"):
+                e["aktionen"].insert(2, dict(HOCHLADEN))
         (offen_h if offen else zu_h).append(e)
     offen_v: list[dict[str, Any]] = []
     zu_v: list[dict[str, Any]] = []
@@ -191,6 +296,7 @@ def gruppen(ergebnis: dict[str, Any] | None, heute: str, mit_verworfen: bool = F
     return [
         {"key": GRUPPE_HINWEISE, "titel": "Strom & Wasser: Hinweise", "icon": "mdi:home-lightning-bolt-outline",
          "text": "Hinweise aus peBs Strom & Wasser (Verträge, Rechnungen, Zähler, Abgaben).\n"
+                 "Darunter stehen Vertrag, Dokumente zum Öffnen, Buchungen vom Konto und Quellen zum Antippen.\n"
                  "„Erledigt“ und „Nichts zu tun“ schließen ab; „Anders beantworten …“ bietet zu prüfen, zu klären, "
                  "wartet auf Antwort, später, nein – mache ich nicht und ignoriert.\n"
                  "Abgeschlossenes verschwindet hier und in der Karte; „Wieder öffnen“ holt es zurück.",

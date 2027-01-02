@@ -34,7 +34,7 @@ def test_gruppen_offen_und_abgeschlossen():
     assert [e["id"] for e in h["eintraege"]] == ["h2", "h1"] and h["verworfen"] == []  # wichtig zuerst
     e = next(x for x in h["eintraege"] if x["id"] == "h1")
     assert e["datum"] == "2026-12-06" and "bis 171 €/Jahr" in e["unter"] and "Strom" in e["unter"]
-    assert "Text eins." in e["hinweis"] and "Musterquelle (https://example.org/a)" in e["hinweis"]
+    assert "Text eins." in e["hinweis"] and e["quellen"] == [{"titel": "Musterquelle", "url": "https://example.org/a"}]
     assert [a["key"] for a in e["aktionen"]] == ["erledigt", "hat_sich_erledigt", "anders"]
     assert [f["key"] for f in e["felder"]] == ["zustand", "wieder_am", "notiz", "eigene_antwort"]
     v = g["vorsorge"]
@@ -85,3 +85,17 @@ def test_jedes_vorsorge_thema_nur_einmal():
     ids = [e["id"] for e in g["hinweise"]["eintraege"]]
     assert "vorsorge_testament" not in ids and "vorsorge_erbfall" in ids
     assert [e["id"] for e in g["vorsorge"]["eintraege"]] == ["testament"]
+
+
+def test_belege_in_der_frage():
+    """Ab 2.7.0: Vertrag, Dokumente und Buchungen stehen in der Frage; der Bonus wird im Konto nachgesehen."""
+    erg = {"strom": {"aktuell": {"lieferant": "Musterstrom", "bonus_eur": 100, "bonus_datum": "2026-12-31", "ap_ct_brutto": 30}},
+           "dokumente": [{"quelle": "paperless", "id": 5, "titel": "Vertrag", "arten": ["strom"], "lieferant": "Musterstrom"},
+                         {"quelle": "drive", "id": "/x.pdf", "titel": "Wasser 2023", "arten": ["wasser"]}],
+           "hinweise": [{"id": "strom_bonus_musterstrom_20261231", "bereich": "strom", "titel": "Bonus", "text": "T"},
+                        {"id": "wasser_luecken_2024", "bereich": "wasser", "titel": "fehlt", "text": "T"}]}
+    f = assi.konto_abfrage(erg["hinweise"][0], erg)
+    assert f == {"suche": "Musterstrom", "richtung": "ein", "von": "2026-12-01"}
+    e, w = assi.gruppen(erg, HEUTE, False, {erg["hinweise"][0]["id"]: []})[0]["eintraege"]
+    assert e["paperless_id"] == 5 and "bisher kein Eingang" in e["hinweis"] and any(r["wert"] == 30 for r in e["tabelle"])
+    assert w["datei"].startswith("/api/pebs_strom_wasser/datei/") and "hochladen" in [a["key"] for a in w["aktionen"]]

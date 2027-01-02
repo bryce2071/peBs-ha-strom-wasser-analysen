@@ -971,10 +971,22 @@ class Uebersicht:
         except Exception as err:  # noqa: BLE001 – die Zentrale ist Zusatz
             _LOGGER.debug("Zentrale nicht erreicht: %s", err)
 
-    def assistent_offen(self, mit_verworfen: bool = False) -> dict[str, Any]:
+    async def assistent_offen(self, mit_verworfen: bool = False) -> dict[str, Any]:
         """Für „Zu entscheiden“ im peBs Assistenten (ab 2.3.0): Hinweise und Vorsorge-Checkliste als Gruppen."""
+        erg = self.ergebnis or {}
+        buchungen: dict[str, list[dict[str, Any]]] = {}
+        for h in erg.get("hinweise") or []:  # ab 2.7.0: erst selbst im Konto nachsehen
+            f = assi.konto_abfrage(h, erg) if h.get("offen", True) else None
+            if not f or not self.hass.services.has_service("pebs_kontoauszuege", "buchungen"):
+                continue
+            try:
+                r = await self.hass.services.async_call("pebs_kontoauszuege", "buchungen", {**f, "pro_seite": 6},
+                                                        blocking=True, return_response=True)
+                buchungen[str(h["id"])] = list((r or {}).get("buchungen") or [])
+            except Exception as err:  # noqa: BLE001 – Buchungen sind Zusatz, die Frage kommt trotzdem
+                _LOGGER.debug("Buchungen zu %s nicht erreichbar: %s", h.get("id"), err)
         return {"ok": True, "name": NAME, "gruppen": self.lernen.gruppen(
-            assi.gruppen(self.ergebnis, self._heute(), mit_verworfen), (self.ergebnis or {}).get("hinweise"))}
+            assi.gruppen(self.ergebnis, self._heute(), mit_verworfen, buchungen), (self.ergebnis or {}).get("hinweise"))}
 
     async def async_assistent_entscheiden(self, gruppe: str, eid: str, aktion: str,
                                           werte: dict[str, Any] | None) -> dict[str, Any]:

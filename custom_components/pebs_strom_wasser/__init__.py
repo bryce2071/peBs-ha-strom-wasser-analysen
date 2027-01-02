@@ -50,6 +50,7 @@ from .const import (
     SPARTEN,
     STATIC_URL,
 )
+from .datei import DateiAnsicht
 from .koordinator import Uebersicht
 
 PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.CALENDAR]
@@ -194,7 +195,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                                                               d["rueckgaengig"], d["ziele"])
 
     async def _assistent_offen(call: ServiceCall) -> ServiceResponse:
-        return _uebersicht(hass).assistent_offen(bool(call.data.get("mit_verworfen")))
+        return await _uebersicht(hass).assistent_offen(bool(call.data.get("mit_verworfen")))
 
     async def _assistent_entscheiden(call: ServiceCall) -> ServiceResponse:
         d = call.data
@@ -309,6 +310,7 @@ async def _karte_anmelden(hass: HomeAssistant) -> None:
             [StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "frontend"), True)]
         )
         merker["statisch"] = True
+        hass.http.register_view(DateiAnsicht())
     frontend.add_extra_js_url(hass, KARTE_URL)
     merker["karte"] = True
 
