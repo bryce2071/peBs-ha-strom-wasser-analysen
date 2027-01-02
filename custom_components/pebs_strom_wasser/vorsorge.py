@@ -7,6 +7,7 @@ Steuerberater – es soll zeigen, worauf es ankommt und wo Lücken sind.
 from __future__ import annotations
 
 import math
+import re
 from fractions import Fraction
 from typing import Any
 
@@ -84,6 +85,13 @@ def erbquoten(ehegatte: bool, kinder: int, gueterstand: str = "zugewinn") -> dic
             "berliner_pflichtteil_kind": str(Fraction(1, 2) * Fraction(1, 2) / kinder)}
 
 
+def suchworte(muster: str) -> list[str]:
+    """Wonach gesucht wurde, lesbar: „vollmacht [üu]ber den tod|transmortal“ → ["Vollmacht über den tod", "Transmortal"]."""
+    worte = [re.sub(r"\[(.)[^\]]*\]", r"\1", w).replace("\\b", "").replace("\\s+", " ").replace("\\", "").strip()
+             for w in str(muster or "").split("|")]
+    return [w[:1].upper() + w[1:] for w in worte if w and not re.search(r"[()*+?{}^$]", w)]
+
+
 def checkliste(belege: list[dict[str, Any]], hand: dict[str, Any], kinder: int, krypto: bool) -> list[dict[str, Any]]:
     aus = []
     for p in VORSORGE_PUNKTE:
@@ -96,6 +104,7 @@ def checkliste(belege: list[dict[str, Any]], hand: dict[str, Any], kinder: int, 
             status = h["status"]
         e = {"id": p["id"], "titel": p["titel"], "status": status, "dokumente": docs, "warum": p["warum"],
              "wie": p["wie"], "wichtig": bool(p.get("wichtig")), "notiz": h.get("notiz"), "zeit": h.get("zeit"),
+             "suchworte": suchworte(p.get("muster")), "durchsucht": len(belege),
              "quellen": [quelle(q) for q in p.get("quellen") or []]}
         if p["id"] == "digital" and krypto:
             e["warum"] += " Es gibt einen Krypto-Bestand – ohne Zugang ist er für Erben verloren."

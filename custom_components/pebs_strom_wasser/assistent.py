@@ -213,6 +213,27 @@ def hinweis_antwort(aktion: str, werte: dict[str, Any] | None) -> dict[str, Any]
     return {"antwort": zustand, "spaeter": spaeter if zustand == "spaeter" else None, "notiz": notiz}
 
 
+def vorsorge_belege(p: dict[str, Any], ergebnis: dict[str, Any]) -> dict[str, Any]:
+    """Ab 2.7.1: womit sich ein Punkt der Checkliste beantworten lässt – wonach wo gesucht wurde, was es zur Vorsorge schon
+    gibt (zum Öffnen) und bei der Kontovollmacht, um welche Konten es geht."""
+    worte = [str(w) for w in p.get("suchworte") or []]
+    tab = [("Gesucht nach", " · ".join(worte)),
+           ("Durchsucht", f"{p['durchsucht']} Dokumente aus Paperless und Synology Drive" if p.get("durchsucht") else ""),
+           ("Ergebnis", "kein passendes Dokument gefunden" if worte else "")]
+    if p.get("id") == "konten":
+        tab += [(f"Konto {i}", str(k)) for i, k in enumerate((ergebnis.get("finanzguru") or {}).get("konten") or [], 1) if k]
+    aus: dict[str, Any] = {"tabelle_titel": "Was ich dazu weiß", "tabelle": [{"name": n, "wert": w} for n, w in tab if w]}
+    zeilen = []
+    for q in (ergebnis.get("vorsorge") or {}).get("punkte") or []:
+        for d in (q.get("dokumente") or [])[:2] if q.get("id") != p.get("id") else []:
+            if f := datei_felder(d):
+                zeilen.append({"id": f"v:{q.get('id')}:{len(zeilen)}", "datum": str(d.get("datum") or "")[:10],
+                               "titel": str(q.get("titel") or ""), "text": str(d.get("titel") or ""), **f})
+    if zeilen:
+        aus.update(details=zeilen[:8], details_titel="Das liegt zur Vorsorge schon vor")
+    return aus if aus["tabelle"] or zeilen else {}
+
+
 def vorsorge_eintrag(p: dict[str, Any], heute: str) -> tuple[dict[str, Any], bool] | None:
     """Ein Punkt der Vorsorge-Checkliste – offen, solange nichts gefunden und nichts beantwortet ist. Punkte, zu
     denen ein Dokument gefunden wurde, sind keine Entscheidung und kommen nicht vor."""
@@ -292,6 +313,8 @@ def gruppen(ergebnis: dict[str, Any] | None, heute: str, mit_verworfen: bool = F
     for p in (ergebnis.get("vorsorge") or {}).get("punkte") or []:
         paar = vorsorge_eintrag(p, heute) if p.get("id") else None
         if paar:
+            if paar[1]:
+                paar[0].update(vorsorge_belege(p, ergebnis))
             (offen_v if paar[1] else zu_v).append(paar[0])
     return [
         {"key": GRUPPE_HINWEISE, "titel": "Strom & Wasser: Hinweise", "icon": "mdi:home-lightning-bolt-outline",

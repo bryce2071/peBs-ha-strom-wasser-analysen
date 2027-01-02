@@ -99,3 +99,17 @@ def test_belege_in_der_frage():
     e, w = assi.gruppen(erg, HEUTE, False, {erg["hinweise"][0]["id"]: []})[0]["eintraege"]
     assert e["paperless_id"] == 5 and "bisher kein Eingang" in e["hinweis"] and any(r["wert"] == 30 for r in e["tabelle"])
     assert w["datei"].startswith("/api/pebs_strom_wasser/datei/") and "hochladen" in [a["key"] for a in w["aktionen"]]
+
+
+def test_checkliste_zeigt_was_gesucht_wurde():
+    """Ab 2.7.1: auch die Punkte der Vorsorge-Checkliste bringen mit, was dazu bekannt ist."""
+    from custom_components.pebs_strom_wasser import vorsorge, wissen
+
+    punkte = vorsorge.checkliste([{"quelle": "paperless", "id": 7, "titel": "Muster", "vorsorge": ["testament"]}], {}, 0, False)
+    erg = {"vorsorge": {"punkte": punkte}, "finanzguru": {"konten": ["Girokonto"]}}
+    je = {e["id"]: e for e in assi.gruppen(erg, HEUTE)[1]["eintraege"]}
+    k = je["konten"]
+    tab = {z["name"]: z["wert"] for z in k["tabelle"]}
+    assert tab["Gesucht nach"].startswith("Vollmacht über den tod") and tab["Konto 1"] == "Girokonto"
+    assert k["details"][0]["paperless_id"] == 7 and all(e.get("tabelle") for e in je.values())
+    assert all(vorsorge.suchworte(p["muster"]) for p in wissen.VORSORGE_PUNKTE)

@@ -610,3 +610,12 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
   `tabelle` mit dem Stromvertrag, Buchungen (`konto_abfrage` → `pebs_kontoauszuege.buchungen`, `koordinator.assistent_offen`
   ist seitdem async) und `quellen`. Beim Bonus steht oben, ob im Konto schon ein Eingang da ist. Fehlende Dokumente und die
   Vorsorge-Checkliste haben „Dokument hochladen“.
+
+### „Was bedeutet deine Antwort …?“ zeigt die Hinweise dazu (ab 2.7.1)
+
+- `lernen.py` (gleich in allen Integrationen damit): Die Frage bringt unter `details` die Hinweise mit, bei denen so geantwortet
+  wurde – Titel, Tag, Text, Notiz (Regel vom 2.1.2027: Jede Frage bringt alles zum Beantworten mit).
+
+- Ab 2.7.1: Auch die Vorsorge-Checkliste bringt alles mit (`assistent.vorsorge_belege`: Suchwörter und Zahl der durchsuchten
+  Dokumente aus `vorsorge.checkliste`, vorhandene Vorsorge-Dokumente, bei „konten“ die Konten). Test:
+  `test_checkliste_zeigt_was_gesucht_wurde`.
